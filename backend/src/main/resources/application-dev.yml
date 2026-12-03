@@ -1,0 +1,9 @@
+# Settings used only on your own computer: start with the "dev" profile.
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.foundhive: DEBUG

@@ -1,0 +1,22 @@
+spring:
+  application:
+    name: foundhive
+
+foundhive:
+  app:
+    name: FoundHive
+    version: 0.1.0
+
+server:
+  port: 8080
+  error:
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never

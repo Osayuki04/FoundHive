@@ -1,0 +1,19 @@
+# Secrets: never commit these
+.env
+*.env.local
+
+# Build output
+backend/target/
+**/node_modules/
+mobile/.expo/
+mobile/dist/
+
+# IDEs and OS
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
