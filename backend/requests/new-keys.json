@@ -1,0 +1,10 @@
+{
+  "category": "KEYS",
+  "name": "Car keys",
+  "description": "Toyota key with a red fob",
+  "dateFound": "2026-12-04",
+  "building": "Library",
+  "room": "Front desk",
+  "numberOfKeys": 2,
+  "hasKeyring": true
+}
