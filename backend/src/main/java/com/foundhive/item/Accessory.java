@@ -1,0 +1,44 @@
+package com.foundhive.item;
+
+import java.time.LocalDate;
+
+import jakarta.persistence.DiscriminatorValue;
+import jakarta.persistence.Entity;
+
+/**
+ * Umbrellas, glasses, water bottles. Held for 30 days.
+ */
+@Entity
+@DiscriminatorValue("ACCESSORY")
+public class Accessory extends Item {
+
+    private String accessoryType;
+    private String colour;
+
+    protected Accessory() {
+    }
+
+    public Accessory(String name, String description, LocalDate dateFound, String accessoryType, String colour) {
+        super(name, description, dateFound);
+        this.accessoryType = accessoryType;
+        this.colour = colour;
+    }
+
+    @Override
+    public String getCategory() {
+        return "Accessory";
+    }
+
+    @Override
+    public int getHoldingDays() {
+        return 30;
+    }
+
+    public String getAccessoryType() {
+        return accessoryType;
+    }
+
+    public String getColour() {
+        return colour;
+    }
+}

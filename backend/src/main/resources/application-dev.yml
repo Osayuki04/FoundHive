@@ -1,4 +1,11 @@
 # Settings used only on your own computer: start with the "dev" profile.
+spring:
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
 management:
   endpoint:
     health:

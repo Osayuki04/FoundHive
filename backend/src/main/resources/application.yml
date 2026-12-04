@@ -1,11 +1,22 @@
 spring:
   application:
     name: foundhive
+  config:
+    # Read the database settings from C:\FoundHive\.env (the same file Docker uses).
+    import: optional:file:../.env[.properties]
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:foundhive}
+    username: ${POSTGRES_USER:foundhive}
+    password: ${POSTGRES_PASSWORD:}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
 
 foundhive:
   app:
     name: FoundHive
-    version: 0.1.0
+    version: 0.2.0
 
 server:
   port: 8080
