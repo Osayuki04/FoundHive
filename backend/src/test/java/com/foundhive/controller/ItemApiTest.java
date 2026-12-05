@@ -10,7 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 import com.foundhive.TestcontainersConfiguration;
-import com.foundhive.model.Keys;
+import com.foundhive.support.RecordingEmailSender;
+import com.foundhive.support.TestAccounts;
+import com.foundhive.support.TestAccounts.Account;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -33,23 +35,25 @@ class ItemApiTest {
     @Autowired
     private MockMvc mvc;
 
+    @Autowired
+    private RecordingEmailSender emails;
+
+    private Account owner;
     private String items;
 
     /**
-     * Every test gets its own brand-new institution, so tests never see each other's items.
+     * Every test gets its own brand-new institution with a logged-in owner (lesson 6), so tests
+     * never see each other's items.
      */
     @BeforeEach
     void createInstitution() throws Exception {
-        String slug = "box-" + UUID.randomUUID().toString().substring(0, 8);
-        mvc.perform(post("/api/v1/institutions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Test box\", \"slug\": \"" + slug + "\"}"))
-                .andExpect(status().isCreated());
-        items = "/api/v1/institutions/" + slug + "/items";
+        owner = new TestAccounts(mvc, emails).newOwner("box");
+        items = owner.base() + "/items";
     }
 
     @Test
     void addingAnItemAnswers201WithTheNewItem() throws Exception {
-        mvc.perform(post(items).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post(items).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"category": "KEYS", "name": "Car keys", "dateFound": "2026-12-01",
                          "numberOfKeys": 2, "hasKeyring": true, "building": "Library"}
                         """))
@@ -65,7 +69,7 @@ class ItemApiTest {
 
     @Test
     void brokenRulesAnswer400WithAMessagePerField() throws Exception {
-        mvc.perform(post(items).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post(items).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"category": "OTHER", "name": "", "dateFound": "2999-01-01"}
                         """))
                 .andExpect(status().isBadRequest())
@@ -76,7 +80,7 @@ class ItemApiTest {
 
     @Test
     void keysWithoutACountAnswer400() throws Exception {
-        mvc.perform(post(items).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post(items).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"category": "KEYS", "name": "Keys", "dateFound": "2026-12-01"}
                         """))
                 .andExpect(status().isBadRequest())
@@ -85,7 +89,7 @@ class ItemApiTest {
 
     @Test
     void unknownItemAnswers404ProblemDetails() throws Exception {
-        mvc.perform(get(items + "/" + UUID.randomUUID()))
+        mvc.perform(get(items + "/" + UUID.randomUUID()).header("Authorization", owner.bearer()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.title").value("Not Found"))
                 .andExpect(jsonPath("$.detail").value("Item not found"));
@@ -97,21 +101,21 @@ class ItemApiTest {
         addItem("Water bottle", "2026-12-02");
         addItem("Lunch box", "2026-12-01");
 
-        mvc.perform(get(items).param("size", "2"))
+        mvc.perform(get(items).header("Authorization", owner.bearer()).param("size", "2"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].name").value("Water bottle"))
                 .andExpect(jsonPath("$.totalElements").value(3))
                 .andExpect(jsonPath("$.totalPages").value(2));
 
-        mvc.perform(get(items).param("size", "2").param("page", "1"))
+        mvc.perform(get(items).header("Authorization", owner.bearer()).param("size", "2").param("page", "1"))
                 .andExpect(jsonPath("$.content.length()").value(1))
                 .andExpect(jsonPath("$.content[0].name").value("Umbrella"));
     }
 
     @Test
     void hugePageSizeIsRefused() throws Exception {
-        mvc.perform(get(items).param("size", "5000"))
+        mvc.perform(get(items).header("Authorization", owner.bearer()).param("size", "5000"))
                 .andExpect(status().isBadRequest());
     }
 
@@ -119,26 +123,26 @@ class ItemApiTest {
     void claimingTwiceOrWithAnOldVersionAnswers409() throws Exception {
         String id = addItem("Phone", "2026-12-01");
 
-        mvc.perform(post(items + "/" + id + "/claim").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(items + "/" + id + "/claim").header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\": 0}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLAIMED"))
                 .andExpect(jsonPath("$.version").value(1));
 
         // Someone else still has the page open from before, showing version 0.
-        mvc.perform(post(items + "/" + id + "/claim").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(items + "/" + id + "/claim").header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\": 0}"))
                 .andExpect(status().isConflict());
 
         // Even with the right version, it can't be claimed again.
-        mvc.perform(post(items + "/" + id + "/claim").contentType(MediaType.APPLICATION_JSON)
+        mvc.perform(post(items + "/" + id + "/claim").header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"version\": 1}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("This item has already been claimed."));
     }
 
     private String addItem(String name, String dateFound) throws Exception {
-        String body = mvc.perform(post(items).contentType(MediaType.APPLICATION_JSON).content("""
+        String body = mvc.perform(post(items).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"category": "OTHER", "name": "%s", "dateFound": "%s"}
                         """.formatted(name, dateFound)))
                 .andExpect(status().isCreated())

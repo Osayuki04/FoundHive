@@ -10,6 +10,9 @@ import java.time.ZoneOffset;
 
 import com.foundhive.config.AppProperties;
 import com.foundhive.repository.InstitutionRepository;
+import com.foundhive.security.CurrentUser;
+import com.foundhive.security.ProblemJsonHandlers;
+import com.foundhive.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -17,12 +20,13 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 @WebMvcTest(StatusController.class)
-@Import(StatusControllerTest.FixedClockConfig.class)
+@Import({StatusControllerTest.FixedClockConfig.class, SecurityConfig.class, ProblemJsonHandlers.class})
 @TestPropertySource(properties = {"foundhive.app.name=FoundHive", "foundhive.app.version=9.9.9"})
 class StatusControllerTest {
 
@@ -42,6 +46,13 @@ class StatusControllerTest {
     @MockitoBean
     private InstitutionRepository institutionRepository;
 
+    /** Lesson 6: the interceptor also asks who is logged in, and our security rules need a token checker. */
+    @MockitoBean
+    private CurrentUser currentUser;
+
+    @MockitoBean
+    private JwtDecoder jwtDecoder;
+
     @Autowired
     private MockMvc mockMvc;
 
@@ -54,9 +65,14 @@ class StatusControllerTest {
                 .andExpect(jsonPath("$.serverTime").value("2026-12-03T10:00:00Z"));
     }
 
+    /**
+     * Lesson 6: everything is locked unless it's on the open list. An address that doesn't exist is
+     * locked too, so a stranger can't even find out which addresses exist.
+     */
     @Test
-    void unknownPathReturns404() throws Exception {
+    void unknownPathNeedsALoginFirst() throws Exception {
         mockMvc.perform(get("/api/v1/nothing-here"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.status").value(401));
     }
 }

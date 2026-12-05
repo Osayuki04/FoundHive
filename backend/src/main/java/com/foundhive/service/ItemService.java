@@ -7,6 +7,8 @@ import java.util.UUID;
 import com.foundhive.dto.CreateItemRequest;
 import com.foundhive.dto.ItemResponse;
 import com.foundhive.dto.PageResponse;
+import com.foundhive.event.ItemAdded;
+import com.foundhive.event.ItemClaimed;
 import com.foundhive.exception.BadRequestException;
 import com.foundhive.exception.ConflictException;
 import com.foundhive.exception.NotFoundException;
@@ -21,6 +23,9 @@ import com.foundhive.model.Jewellery;
 import com.foundhive.model.Keys;
 import com.foundhive.model.Other;
 import com.foundhive.repository.ItemRepository;
+import com.foundhive.security.CurrentUser;
+import com.foundhive.tenant.TenantContext;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -39,10 +44,14 @@ public class ItemService {
 
     private final ItemRepository items;
     private final Clock clock;
+    private final CurrentUser currentUser;
+    private final ApplicationEventPublisher events;
 
-    public ItemService(ItemRepository items, Clock clock) {
+    public ItemService(ItemRepository items, Clock clock, CurrentUser currentUser, ApplicationEventPublisher events) {
         this.items = items;
         this.clock = clock;
+        this.currentUser = currentUser;
+        this.events = events;
     }
 
     /**
@@ -55,6 +64,8 @@ public class ItemService {
             item.setLocation(request.building(), request.room());
         }
         Item saved = items.save(item);
+        // Lesson 7: tell anyone who's listening. The audit log listener writes it down.
+        events.publishEvent(new ItemAdded(TenantContext.get(), currentUser.id(), saved.getId(), saved.getName()));
         return ItemResponse.from(saved, today());
     }
 
@@ -102,6 +113,7 @@ public class ItemService {
         // No save() needed: inside a transaction, JPA notices the change and writes it at the end.
         // We flush now so the new version number is in the answer we send back.
         items.flush();
+        events.publishEvent(new ItemClaimed(TenantContext.get(), currentUser.id(), item.getId(), item.getName()));
         return ItemResponse.from(item, today());
     }
 
