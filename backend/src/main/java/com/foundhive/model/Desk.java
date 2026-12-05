@@ -10,27 +10,36 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import org.hibernate.annotations.CreationTimestamp;
+import org.hibernate.annotations.TenantId;
 import org.hibernate.annotations.UuidGenerator;
 
+/**
+ * A place where people collect their items, like "Library front desk".
+ *
+ * <p>Each desk belongs to one institution. {@code @TenantId} means Hibernate fills in
+ * {@code institution_id} on save and filters every query by it, just like {@link Item}.
+ */
 @Entity
-@Table(name = "Desk")
+@Table(name = "desks")
 public class Desk {
-     @Id
+    @Id
     @GeneratedValue
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
 
+    @TenantId
+    @Column(name = "institution_id", nullable = false, updatable = false)
+    private UUID institutionId;
+
     @Version
     private long version;
 
-    @Column(nullable = false, length = 120)
+    @Column(nullable = false, length = 80)
     private String name;
 
-    /**
-     * The short, readable name used in web addresses, like "wlv-library".
-     */
-    @Column(nullable = false, unique = true, length = 60)
-    private String slug;
+    /** When the desk is open, e.g. "Mon-Fri 9am-5pm". Optional. */
+    @Column(length = 120)
+    private String openingHours;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -39,21 +48,29 @@ public class Desk {
     protected Desk() {
     }
 
-    public Desk(String name, String slug) {
+    public Desk(String name, String openingHours) {
         this.name = name;
-        this.slug = slug;
+        this.openingHours = openingHours;
+    }
+
+    public long getVersion() {
+        return version;
     }
 
     public UUID getId() {
         return id;
     }
 
+    public UUID getInstitutionId() {
+        return institutionId;
+    }
+
     public String getName() {
         return name;
     }
 
-    public String getSlug() {
-        return slug;
+    public String getOpeningHours() {
+        return openingHours;
     }
 
     public Instant getCreatedAt() {
