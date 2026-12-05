@@ -10,6 +10,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.util.UUID;
 
 import com.foundhive.TestcontainersConfiguration;
+import com.foundhive.support.RecordingEmailSender;
+import com.foundhive.support.TestAccounts;
+import com.foundhive.support.TestAccounts.Account;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -31,21 +34,27 @@ class DeskApiTest {
     @Autowired
     private MockMvc mvc;
 
-    private String slug;
+    @Autowired
+    private RecordingEmailSender emails;
+
+    private TestAccounts accounts;
+    private Account owner;
     private String desks;
 
     /**
      * Every test gets its own brand-new institution, so tests never see each other's desks.
+     * Since lesson 6 it also has a logged-in owner, whose token goes with every request.
      */
     @BeforeEach
     void createInstitution() throws Exception {
-        slug = createInstitution("desk-test");
-        desks = "/api/v1/institutions/" + slug + "/desks";
+        accounts = new TestAccounts(mvc, emails);
+        owner = accounts.newOwner("desk-test");
+        desks = owner.base() + "/desks";
     }
 
     @Test
     void addingADeskAnswers201WithTheNewDesk() throws Exception {
-        mvc.perform(post(desks).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post(desks).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Library front desk", "openingHours": "Mon-Fri 9am-5pm"}
                         """))
                 .andExpect(status().isCreated())
@@ -58,7 +67,7 @@ class DeskApiTest {
 
     @Test
     void openingHoursAreOptional() throws Exception {
-        mvc.perform(post(desks).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post(desks).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "Reception", "openingHours": "  "}
                         """))
                 .andExpect(status().isCreated())
@@ -67,7 +76,7 @@ class DeskApiTest {
 
     @Test
     void brokenRulesAnswer400WithAMessagePerField() throws Exception {
-        mvc.perform(post(desks).contentType(MediaType.APPLICATION_JSON).content("""
+        mvc.perform(post(desks).header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON).content("""
                         {"name": "", "openingHours": "%s"}
                         """.formatted("x".repeat(121))))
                 .andExpect(status().isBadRequest())
@@ -78,9 +87,9 @@ class DeskApiTest {
 
     @Test
     void getReturnsOneDesk() throws Exception {
-        String id = addDesk(slug, "Gym reception");
+        String id = addDesk(owner, "Gym reception");
 
-        mvc.perform(get(desks + "/" + id))
+        mvc.perform(get(desks + "/" + id).header("Authorization", owner.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(id))
                 .andExpect(jsonPath("$.name").value("Gym reception"));
@@ -88,18 +97,18 @@ class DeskApiTest {
 
     @Test
     void unknownDeskAnswers404() throws Exception {
-        mvc.perform(get(desks + "/" + UUID.randomUUID()))
+        mvc.perform(get(desks + "/" + UUID.randomUUID()).header("Authorization", owner.bearer()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Desk not found"));
     }
 
     @Test
     void listIsSortedByName() throws Exception {
-        addDesk(slug, "Student union");
-        addDesk(slug, "Atrium");
-        addDesk(slug, "Library");
+        addDesk(owner, "Student union");
+        addDesk(owner, "Atrium");
+        addDesk(owner, "Library");
 
-        mvc.perform(get(desks))
+        mvc.perform(get(desks).header("Authorization", owner.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(3))
                 .andExpect(jsonPath("$[0].name").value("Atrium"))
@@ -109,34 +118,26 @@ class DeskApiTest {
 
     @Test
     void anotherInstitutionCannotSeeOurDesks() throws Exception {
-        String deskId = addDesk(slug, "Our desk");
-        String other = createInstitution("other");
+        String deskId = addDesk(owner, "Our desk");
+        Account other = accounts.newOwner("other");
 
-        mvc.perform(get("/api/v1/institutions/" + other + "/desks"))
+        mvc.perform(get(other.base() + "/desks").header("Authorization", other.bearer()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(0));
         // 404, not 403: the other institution is not even told that this desk exists.
-        mvc.perform(get("/api/v1/institutions/" + other + "/desks/" + deskId))
+        mvc.perform(get(other.base() + "/desks/" + deskId).header("Authorization", other.bearer()))
                 .andExpect(status().isNotFound());
     }
 
     @Test
     void unknownInstitutionAnswers404() throws Exception {
-        mvc.perform(get("/api/v1/institutions/no-such-place/desks"))
+        mvc.perform(get("/api/v1/institutions/no-such-place/desks").header("Authorization", owner.bearer()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Institution not found"));
     }
 
-    private String createInstitution(String prefix) throws Exception {
-        String newSlug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
-        mvc.perform(post("/api/v1/institutions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"" + prefix + "\", \"slug\": \"" + newSlug + "\"}"))
-                .andExpect(status().isCreated());
-        return newSlug;
-    }
-
-    private String addDesk(String institutionSlug, String name) throws Exception {
-        String body = mvc.perform(post("/api/v1/institutions/" + institutionSlug + "/desks")
+    private String addDesk(Account account, String name) throws Exception {
+        String body = mvc.perform(post(account.base() + "/desks").header("Authorization", account.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"name\": \"" + name + "\"}"))
                 .andExpect(status().isCreated())
