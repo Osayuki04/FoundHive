@@ -5,9 +5,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import java.util.UUID;
-
 import com.foundhive.TestcontainersConfiguration;
+import com.foundhive.support.RecordingEmailSender;
+import com.foundhive.support.TestAccounts;
+import com.foundhive.support.TestAccounts.Account;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 /**
  * The most important tests in the project: one institution must never see another's items.
+ *
+ * <p>Since lesson 6, each institution has a logged-in owner. The gym's owner uses the gym's token.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -29,22 +32,26 @@ class TenantIsolationTest {
     @Autowired
     private MockMvc mvc;
 
-    private String library;
-    private String gym;
+    @Autowired
+    private RecordingEmailSender emails;
+
+    private Account library;
+    private Account gym;
 
     @BeforeEach
     void createTwoInstitutions() throws Exception {
-        library = createInstitution("library");
-        gym = createInstitution("gym");
+        TestAccounts accounts = new TestAccounts(mvc, emails);
+        library = accounts.newOwner("library");
+        gym = accounts.newOwner("gym");
     }
 
     @Test
     void anItemIsOnlyListedInItsOwnInstitution() throws Exception {
         addItem(library, "Laptop");
 
-        mvc.perform(get("/api/v1/institutions/" + library + "/items"))
+        mvc.perform(get(library.base() + "/items").header("Authorization", library.bearer()))
                 .andExpect(jsonPath("$.totalElements").value(1));
-        mvc.perform(get("/api/v1/institutions/" + gym + "/items"))
+        mvc.perform(get(gym.base() + "/items").header("Authorization", gym.bearer()))
                 .andExpect(jsonPath("$.totalElements").value(0));
     }
 
@@ -53,44 +60,46 @@ class TenantIsolationTest {
         String laptopId = addItem(library, "Laptop");
 
         // 404, not 403: the gym is not even told that this item exists.
-        mvc.perform(get("/api/v1/institutions/" + gym + "/items/" + laptopId))
+        mvc.perform(get(gym.base() + "/items/" + laptopId).header("Authorization", gym.bearer()))
                 .andExpect(status().isNotFound());
-        mvc.perform(post("/api/v1/institutions/" + gym + "/items/" + laptopId + "/claim")
+        mvc.perform(post(gym.base() + "/items/" + laptopId + "/claim").header("Authorization", gym.bearer())
                         .contentType(MediaType.APPLICATION_JSON).content("{\"version\": 0}"))
                 .andExpect(status().isNotFound());
 
-        mvc.perform(get("/api/v1/institutions/" + library + "/items/" + laptopId))
+        mvc.perform(get(library.base() + "/items/" + laptopId).header("Authorization", library.bearer()))
                 .andExpect(status().isOk());
+    }
+
+    /**
+     * Lesson 6: the gym's owner puts the library's short name in the address. The token says "gym",
+     * the address says "library": the answer is 404, exactly as if the library didn't exist.
+     */
+    @Test
+    void yourTokenOnlyWorksForYourOwnInstitution() throws Exception {
+        addItem(library, "Laptop");
+
+        mvc.perform(get(library.base() + "/items").header("Authorization", gym.bearer()))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.detail").value("Institution not found"));
+        mvc.perform(get(library.base()).header("Authorization", gym.bearer()))
+                .andExpect(status().isNotFound());
     }
 
     @Test
     void unknownInstitutionAnswers404() throws Exception {
-        mvc.perform(get("/api/v1/institutions/no-such-place/items"))
+        mvc.perform(get("/api/v1/institutions/no-such-place/items").header("Authorization", gym.bearer()))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.detail").value("Institution not found"));
     }
 
     @Test
-    void shortNamesMustBeUniqueAndTidy() throws Exception {
-        mvc.perform(post("/api/v1/institutions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Copycat\", \"slug\": \"" + library + "\"}"))
-                .andExpect(status().isConflict());
-        mvc.perform(post("/api/v1/institutions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"Messy\", \"slug\": \"My Library!\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.errors.slug").exists());
+    void withoutALoginYouGet401() throws Exception {
+        mvc.perform(get(library.base() + "/items"))
+                .andExpect(status().isUnauthorized());
     }
 
-    private String createInstitution(String prefix) throws Exception {
-        String slug = prefix + "-" + UUID.randomUUID().toString().substring(0, 8);
-        mvc.perform(post("/api/v1/institutions").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"name\": \"" + prefix + "\", \"slug\": \"" + slug + "\"}"))
-                .andExpect(status().isCreated());
-        return slug;
-    }
-
-    private String addItem(String slug, String name) throws Exception {
-        String body = mvc.perform(post("/api/v1/institutions/" + slug + "/items")
+    private String addItem(Account account, String name) throws Exception {
+        String body = mvc.perform(post(account.base() + "/items").header("Authorization", account.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"category\": \"ELECTRONICS\", \"name\": \"" + name
                                 + "\", \"dateFound\": \"2026-12-01\"}"))

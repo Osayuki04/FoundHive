@@ -19,5 +19,15 @@ services:
       timeout: 3s
       retries: 10
 
+  # Lesson 5: a pretend mail server. It catches every email the app sends, so nothing reaches a real
+  # inbox. Read them at http://localhost:8025
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    container_name: foundhive-mailpit
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:1025:1025"   # the app sends emails here (SMTP)
+      - "127.0.0.1:8025:8025"   # you read them here, in your browser
+
 volumes:
   postgres-data:
