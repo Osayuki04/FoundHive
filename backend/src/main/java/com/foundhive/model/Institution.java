@@ -50,6 +50,10 @@ public class Institution {
         this.slug = slug;
     }
 
+    public void rename(String newName) {
+        this.name = newName;
+    }
+
     public UUID getId() {
         return id;
     }

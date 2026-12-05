@@ -2,7 +2,7 @@ spring:
   application:
     name: foundhive
   config:
-    # Read the database settings from C:\FoundHive\.env (the same file Docker uses).
+    # Read the settings from C:\FoundHive\.env (the same file Docker uses).
     import: optional:file:../.env[.properties]
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:foundhive}
@@ -12,11 +12,26 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  mail:
+    # On your computer, emails go to Mailpit (see docker-compose.yml): open http://localhost:8025 to read them.
+    host: ${MAIL_HOST:localhost}
+    port: ${MAIL_PORT:1025}
 
 foundhive:
   app:
     name: FoundHive
-    version: 0.4.0
+    version: 0.7.0
+  email:
+    from: FoundHive <no-reply@foundhive.local>
+    # The start of the links we put in emails.
+    link-base-url: ${PUBLIC_URL:http://localhost:8080}
+  security:
+    # The secret key that signs login tokens. It comes from .env and must be at least 32 characters.
+    jwt-secret: ${FOUNDHIVE_JWT_SECRET:}
+    access-token-lifetime: 15m
+    refresh-token-lifetime: 30d
+    email-link-lifetime: 24h
+    invitation-lifetime: 7d
 
 server:
   port: 8080
@@ -31,3 +46,7 @@ management:
   endpoint:
     health:
       show-details: never
+  health:
+    # Don't report the app as "down" just because the email server isn't running.
+    mail:
+      enabled: false
