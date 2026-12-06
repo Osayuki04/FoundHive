@@ -1,0 +1,128 @@
+// Lesson 14: the shapes the server sends us. They copy the Java records in backend/.../dto.
+// TypeScript checks we only use fields that really exist, like Java does.
+
+export type Category =
+  | 'ELECTRONICS' | 'CLOTHING' | 'DOCUMENT' | 'BAG' | 'ACCESSORY' | 'JEWELLERY' | 'KEYS' | 'OTHER';
+
+export const CATEGORIES: Category[] = [
+  'ELECTRONICS', 'CLOTHING', 'DOCUMENT', 'BAG', 'ACCESSORY', 'JEWELLERY', 'KEYS', 'OTHER',
+];
+
+export type ItemStatus = 'HELD' | 'OVERDUE' | 'CLAIMED' | 'RETURNED' | 'DISPOSED' | 'DONATED';
+export type ClaimStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'COLLECTED' | 'EXPIRED';
+
+/** One page of a long list (PageResponse.java). */
+export interface Page<T> {
+  content: T[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+/** What anyone may see (PublicItemResponse.java). */
+export interface PublicItem {
+  id: string;
+  category: Category;
+  name: string;
+  description: string | null;
+  dateFound: string;
+  building: string | null;
+  photoUrl: string | null;
+}
+
+export interface PublicBox {
+  institutionName: string;
+  itemsInTheBox: number;
+}
+
+export interface TokenResponse {
+  accessToken: string;
+  refreshToken: string;
+  expiresInSeconds: number;
+}
+
+export interface MyClaim {
+  id: string;
+  institutionName: string;
+  boxCode: string;
+  itemName: string;
+  status: ClaimStatus;
+  decisionReason: string | null;
+  pickupBy: string | null;
+  createdAt: string;
+}
+
+export interface PickupCode {
+  code: string;
+  pickupBy: string;
+}
+
+export interface LostReport {
+  id: string;
+  category: Category;
+  description: string;
+  dateLost: string;
+  whereLost: string | null;
+  status: 'OPEN' | 'CLOSED';
+  createdAt: string;
+  possibleMatches: PublicItem[];
+}
+
+/** What staff see (ItemResponse.java): everything, including the private notebook. */
+export interface StaffItem {
+  id: string;
+  category: Category;
+  name: string;
+  description: string | null;
+  privateDetails: string | null;
+  dateFound: string;
+  dueDate: string;
+  overdue: boolean;
+  status: ItemStatus;
+  statusNote: string | null;
+  building: string | null;
+  room: string | null;
+  photoUrl: string | null;
+  photoPublic: boolean;
+  version: number;
+}
+
+export interface Me {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'OWNER' | 'STAFF';
+  institution: { name: string; slug: string; publicCode: string; boxLink: string };
+}
+
+export interface ClaimSummary {
+  id: string;
+  itemId: string;
+  itemName: string;
+  claimantEmail: string;
+  fullName: string;
+  status: ClaimStatus;
+  contested: boolean;
+  createdAt: string;
+  version: number;
+}
+
+export interface ClaimDetail {
+  id: string;
+  version: number;
+  status: ClaimStatus;
+  claimantEmail: string;
+  fullName: string;
+  phone: string | null;
+  description: string;
+  dateLost: string | null;
+  whereLost: string | null;
+  createdAt: string;
+  item: StaffItem;
+  otherOpenClaims: number;
+  reportsBeforeItWasFound: { id: string; description: string; dateLost: string }[];
+  earlierRejections: number;
+  decisionReason: string | null;
+  pickupBy: string | null;
+}
