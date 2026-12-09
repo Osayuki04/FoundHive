@@ -5,15 +5,16 @@ A lost and found app any institution can use. An institution signs up, gets its 
 | Part | Tech | Folder |
 | --- | --- | --- |
 | API | Java 25, Spring Boot 4.2, PostgreSQL | `backend/` |
-| Mobile app | React Native (Expo), TypeScript | `mobile/` (from lesson 14) |
-| Course notes | One file per lesson, plus decision records | `docs/` |
+| Mobile app | React Native (Expo), TypeScript | `mobile/` |
+| Website and waitlist | Next.js 16, TypeScript | `website/` |
+| Production setup | Docker image, Caddy, backups, deploy script, Prometheus | `ops/` |
 
 ## Run it (Windows PowerShell)
 
 ```powershell
 cd C:\FoundHive
-Copy-Item .env.example .env        # first time only, then edit the password in .env
-docker compose up -d               # start PostgreSQL (lesson 2) and Mailpit (lesson 5)
+Copy-Item .env.example .env        # first time only, then fill in the values in .env
+docker compose up -d               # PostgreSQL (2), Mailpit (5), SeaweedFS photos (9), Redis (13)
 
 cd backend
 .\mvnw.cmd test                    # run all tests
@@ -22,11 +23,18 @@ cd backend
 
 Then open http://localhost:8080/api/v1/status in a browser.
 
-Every command used in the course is in [docs/commands.md](docs/commands.md).
+The lessons, decision records and every command used in the course are in the FoundHive course doc (Commands and Decisions tabs).
+
+## The phone app
+
+```powershell
+cd C:\FoundHive\mobile
+npm install
+npx expo start
+```
+
+See [mobile/README.md](mobile/README.md).
 
 ## Course
 
-1. [Lesson 0: Tools and the big picture](docs/lessons/lesson-00-setup.md)
-2. [Lesson 1: Hello Spring Boot](docs/lessons/lesson-01-hello-spring-boot.md)
-
-The full plan is in [docs/course-plan.md](docs/course-plan.md). Every big technical choice has a short record in [docs/decisions/](docs/decisions/).
+The lessons are in the "FoundHive course" document in Claude. Every big technical choice has a short record in the "Decisions" tab there.
