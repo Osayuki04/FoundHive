@@ -1,53 +1,74 @@
 // Lesson 15: one found item in a list. Used by the public box and by staff.
 
-import { Image, StyleSheet, Text, View } from 'react-native';
+import type { ReactNode } from 'react';
+import { Image, Pressable, Text, View } from 'react-native';
 import type { PublicItem } from '@/api/types';
 import { formatDate, nice } from '@/lib/format';
-import { Card, colours } from './ui';
+import { radius, space, type, useColours } from '@/theme';
+import { makeStyles } from '@/theme/makeStyles';
+import { Icon } from './Icon';
 
 type Props = {
   item: Pick<PublicItem, 'name' | 'category' | 'description' | 'dateFound' | 'building' | 'photoUrl'>;
   onPress?: () => void;
   /** Extra line underneath, like the status for staff. */
-  footer?: React.ReactNode;
+  footer?: ReactNode;
 };
 
 export function ItemCard({ item, onPress, footer }: Props) {
+  const s = useStyles();
+  const c = useColours();
+  const meta = [nice(item.category), `Found ${formatDate(item.dateFound)}`, item.building].filter(Boolean).join(' · ');
   return (
-    <Card onPress={onPress}>
-      <View style={styles.row}>
-        {item.photoUrl ? (
-          <Image source={{ uri: item.photoUrl }} style={styles.photo} accessibilityIgnoresInvertColors />
-        ) : (
-          <View style={[styles.photo, styles.noPhoto]}>
-            <Text style={styles.noPhotoText}>{nice(item.category).slice(0, 2)}</Text>
-          </View>
-        )}
-        <View style={styles.words}>
-          <Text style={styles.name}>{item.name}</Text>
-          <Text style={styles.meta}>
-            {nice(item.category)} · found {formatDate(item.dateFound)}
-            {item.building ? ` · ${item.building}` : ''}
-          </Text>
-          {item.description ? (
-            <Text style={styles.description} numberOfLines={2}>
-              {item.description}
-            </Text>
-          ) : null}
-          {footer}
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={`${item.name}. ${meta}`}
+      onPress={onPress}
+      disabled={!onPress}
+      style={({ pressed }) => [s.card, pressed && s.pressed]}
+    >
+      {item.photoUrl ? (
+        <Image source={{ uri: item.photoUrl }} style={s.photo} accessibilityIgnoresInvertColors />
+      ) : (
+        <View style={[s.photo, s.noPhoto]}>
+          <Icon name={item.category} size={26} color={c.accent} />
         </View>
+      )}
+      <View style={s.words}>
+        <Text style={s.name} numberOfLines={1}>
+          {item.name}
+        </Text>
+        <Text style={s.meta} numberOfLines={1}>
+          {meta}
+        </Text>
+        {item.description ? (
+          <Text style={s.description} numberOfLines={2}>
+            {item.description}
+          </Text>
+        ) : null}
+        {footer}
       </View>
-    </Card>
+      {onPress ? <Icon name="chevron" size={14} color={c.textSecondary} /> : null}
+    </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: 12 },
-  photo: { width: 64, height: 64, borderRadius: 8 },
-  noPhoto: { backgroundColor: colours.background, alignItems: 'center', justifyContent: 'center' },
-  noPhotoText: { color: colours.muted, fontWeight: '700' },
+const useStyles = makeStyles((c) => ({
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: c.card,
+    borderWidth: 1,
+    borderColor: c.border,
+  },
+  pressed: { opacity: 0.6 },
+  photo: { width: 64, height: 64, borderRadius: radius.sm },
+  noPhoto: { backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
   words: { flex: 1, gap: 2 },
-  name: { fontSize: 17, fontWeight: '600', color: colours.text },
-  meta: { fontSize: 13, color: colours.muted },
-  description: { fontSize: 14, color: colours.text },
-});
+  name: { ...type.headline, color: c.text },
+  meta: { ...type.footnote, color: c.textSecondary },
+  description: { ...type.subhead, color: c.text, marginTop: 2 },
+}));
