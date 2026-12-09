@@ -5,7 +5,7 @@
     "version": "0.21.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.foundhive.app"
@@ -44,7 +44,8 @@
         {
           "color": "#1F6FEB"
         }
-      ]
+      ],
+      "expo-font"
     ],
     "experiments": {
       "typedRoutes": false
