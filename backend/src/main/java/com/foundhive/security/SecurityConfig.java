@@ -30,13 +30,22 @@ public class SecurityConfig {
                 // Don't remember anyone between requests: every request brings its own token.
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/status", "/actuator/health", "/actuator/info")
-                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/status", "/actuator/health", "/actuator/health/**",
+                                "/actuator/info").permitAll()
+                        // Lesson 19: Prometheus can't log in. In production this is on port 8081, which only
+                        // the servers' private network can reach (lesson 20).
+                        .requestMatchers(HttpMethod.GET, "/actuator/prometheus").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/signup").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/auth/verify-email").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/resend-verification", "/api/v1/auth/login",
                                 "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/invitations/accept").permitAll()
+                        // Lesson 10: the public box. Reading only (GET): anyone with the QR code can look.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/boxes/**", "/api/v1/public/institutions", "/b/*").permitAll()
+                        // Lesson 11: members of the public ask for a login code and log in with it.
+                        .requestMatchers(HttpMethod.POST, "/api/v1/public/login-code", "/api/v1/public/login",
+                                "/api/v1/public/waitlist")
+                        .permitAll()
                         // Spring's own error page, so an error answer isn't turned into a 401.
                         .requestMatchers("/error").permitAll()
                         .anyRequest().authenticated())

@@ -29,5 +29,45 @@ services:
       - "127.0.0.1:1025:1025"   # the app sends emails here (SMTP)
       - "127.0.0.1:8025:8025"   # you read them here, in your browser
 
+  # Lesson 9: file storage for photos. It speaks the same language (API) as Amazon S3, so the app's
+  # code works with both. Its files live in the "photo-data" volume, so they survive a restart.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54
+    container_name: foundhive-seaweedfs
+    restart: unless-stopped
+    command: server -s3 -dir=/data -master.telemetry=false
+    environment:
+      # The storage user name and password. The app uses the same two values from .env.
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY}
+    ports:
+      # The S3 address the app talks to. Lesson 17: your phone has to load photos from here too, so
+      # set STORAGE_BIND=0.0.0.0 in .env to let devices on your Wi-Fi in (only on a network you trust).
+      - "${STORAGE_BIND:-127.0.0.1}:8333:8333"
+    volumes:
+      - photo-data:/data
+
+  # Lesson 13: Redis, a very fast in-memory store. The app keeps its rate-limit counters here.
+  redis:
+    image: redis:8.2-alpine
+    container_name: foundhive-redis
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+
+  # Lesson 19: Prometheus, which collects the app's numbers. Only starts with:
+  #   docker compose --profile observability up -d
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    container_name: foundhive-prometheus
+    profiles: ["observability"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./ops/prometheus:/etc/prometheus:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+
 volumes:
   postgres-data:
+  photo-data:
