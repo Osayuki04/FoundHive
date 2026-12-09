@@ -1,5 +1,6 @@
 package com.foundhive.service;
 
+import com.foundhive.config.PublicBoxProperties;
 import com.foundhive.dto.InstitutionResponse;
 import com.foundhive.dto.SignupRequest;
 import com.foundhive.dto.SignupResponse;
@@ -27,14 +28,17 @@ public class SignupService {
     private final PasswordEncoder passwordEncoder;
     private final EmailVerificationService emailVerification;
     private final ApplicationEventPublisher events;
+    private final PublicBoxProperties publicBox;
 
     public SignupService(InstitutionRepository institutions, UserRepository users, PasswordEncoder passwordEncoder,
-            EmailVerificationService emailVerification, ApplicationEventPublisher events) {
+            EmailVerificationService emailVerification, ApplicationEventPublisher events,
+            PublicBoxProperties publicBox) {
         this.institutions = institutions;
         this.users = users;
         this.passwordEncoder = passwordEncoder;
         this.emailVerification = emailVerification;
         this.events = events;
+        this.publicBox = publicBox;
     }
 
     /**
@@ -65,7 +69,7 @@ public class SignupService {
             // The email listener waits until all of this is saved before it sends anything.
             events.publishEvent(new InstitutionSignedUp(institution.getId(), institution.getName(), owner.getId(),
                     email, owner.getDisplayName(), token));
-            return new SignupResponse(InstitutionResponse.from(institution), email,
+            return new SignupResponse(InstitutionResponse.from(institution, publicBox.linkFor(institution.getPublicCode())), email,
                     "Nearly there! We've sent a link to " + email + ". Open it to confirm your email, then log in.");
         } catch (DataIntegrityViolationException e) {
             // Two people signed up with the same short name or email at the same moment.
