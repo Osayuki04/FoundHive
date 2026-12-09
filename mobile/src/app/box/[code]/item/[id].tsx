@@ -1,14 +1,19 @@
 // Lesson 15: one item, bigger. The only button is "This is mine".
 
 import { useEffect, useState } from 'react';
-import { Image, StyleSheet } from 'react-native';
+import { Image, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { PublicItem } from '@/api/types';
-import { Body, Button, ErrorText, Loading, Screen, Title } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { Body, Button, Card, EmptyState, Heading, Loading, Row, Screen, Section, Title } from '@/components/ui';
 import { formatDate, nice } from '@/lib/format';
+import { radius, space, useColours } from '@/theme';
+import { makeStyles } from '@/theme/makeStyles';
 
 export default function Item() {
+  const s = useStyles();
+  const c = useColours();
   const { code, id } = useLocalSearchParams<{ code: string; id: string }>();
   const [item, setItem] = useState<PublicItem | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -21,8 +26,8 @@ export default function Item() {
 
   if (error) {
     return (
-      <Screen>
-        <ErrorText message={error} />
+      <Screen grouped>
+        <EmptyState icon="error" title="This item isn't available" message={error} />
       </Screen>
     );
   }
@@ -30,23 +35,37 @@ export default function Item() {
     return <Loading />;
   }
   return (
-    <Screen>
-      {item.photoUrl ? <Image source={{ uri: item.photoUrl }} style={styles.photo} /> : null}
+    <Screen grouped>
+      {item.photoUrl ? (
+        <Image source={{ uri: item.photoUrl }} style={s.photo} accessibilityLabel={`Photo of ${item.name}`} />
+      ) : (
+        <View style={[s.photo, s.noPhoto]}>
+          <Icon name={item.category} size={56} color={c.accent} />
+        </View>
+      )}
       <Title>{item.name}</Title>
-      <Body muted>
-        {nice(item.category)} · found {formatDate(item.dateFound)}
-        {item.building ? ` · ${item.building}` : ''}
-      </Body>
       {item.description ? <Body>{item.description}</Body> : null}
-      <Body muted>
-        To prove it's yours, you'll describe it in your own words. Staff compare that with details they
-        haven't shown here.
-      </Body>
-      <Button label="This is mine" onPress={() => router.push(`/box/${code}/claim/${item.id}`)} />
+
+      <Section>
+        <Row icon={item.category} title="Category" value={nice(item.category)} />
+        <Row icon="calendar" title="Found" value={formatDate(item.dateFound)} />
+        {item.building ? <Row icon="location" title="Where" value={item.building} /> : null}
+      </Section>
+
+      <Card>
+        <Heading>How claiming works</Heading>
+        <Body muted>
+          You’ll describe it in your own words. The desk compares that with details they haven’t shown here, then
+          tells you when to collect it.
+        </Body>
+      </Card>
+
+      <Button label="This is mine" icon="check" onPress={() => router.push(`/box/${code}/claim/${item.id}`)} />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 12 },
-});
+const useStyles = makeStyles((c) => ({
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.md },
+  noPhoto: { backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.xs },
+}));

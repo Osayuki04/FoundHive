@@ -40,7 +40,7 @@ function ClaimForm() {
           whereLost: whereLost.trim() || null,
         },
       });
-      router.replace('/me');
+      router.dismissTo('/me');
     } catch (e) {
       if (e instanceof ApiError) {
         setError(e.message);
@@ -52,10 +52,10 @@ function ClaimForm() {
   }
 
   return (
-    <Screen>
-      <Title>Tell us it's yours</Title>
+    <Screen grouped>
+      <Title>Tell us it’s yours</Title>
       <Body muted>
-        Describe something only the owner would know: what's inside, a scratch, a sticker. You'll show photo
+        Describe something only the owner would know: what’s inside, a scratch, a sticker. You’ll show photo
         ID when you collect it, so use the name on your ID.
       </Body>
       <Field label="Full name (as on your ID)" value={fullName} onChangeText={setFullName} autoComplete="name" error={fieldErrors.fullName} />
@@ -65,12 +65,11 @@ function ClaimForm() {
         value={description}
         onChangeText={setDescription}
         multiline
-        style={{ minHeight: 120, textAlignVertical: 'top', paddingTop: 12 }}
         error={fieldErrors.description}
       />
       <Field label="Where did you lose it? (optional)" value={whereLost} onChangeText={setWhereLost} error={fieldErrors.whereLost} />
       <ErrorText message={error} />
-      <Button label="Send my claim" onPress={submit} busy={busy} />
+      <Button label="Send my claim" icon="check" onPress={submit} busy={busy} />
     </Screen>
   );
 }

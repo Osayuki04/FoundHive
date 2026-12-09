@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { TokenResponse } from '@/api/types';
 import { setSession } from '@/auth/session';
-import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { Body, Button, ErrorText, EmptyState, Field, Screen } from '@/components/ui';
 
 export default function SignIn() {
   const { next } = useLocalSearchParams<{ next?: string }>();
@@ -46,18 +46,26 @@ export default function SignIn() {
         body: { email: email.trim(), code: code.trim() },
         auth: false,
       });
-      await setSession({ kind: 'claimant', email: email.trim(), ...pick(tokens) });
-      router.replace((next ?? '/me') as never);
+      await setSession({ kind: 'claimant', email: email.trim(), accessToken: tokens.accessToken, refreshToken: tokens.refreshToken });
+      // This screen is a sheet: close it, then carry on to where they were going.
+      // The Activity and Account tabs are already underneath the sheet, so closing it is enough.
+      router.dismiss();
+      if (next && next !== '/me' && next !== '/account') {
+        router.push(next as never);
+      }
     });
 
   return (
     <Screen>
-      <Title>{codeSent ? 'Check your email' : 'Sign in with your email'}</Title>
-      <Body muted>
-        {codeSent
-          ? `We sent a 6-digit code to ${email}. It works for 10 minutes.`
-          : "We'll email you a code. No password needed."}
-      </Body>
+      <EmptyState
+        icon={codeSent ? 'mail' : 'lock'}
+        title={codeSent ? 'Check your email' : 'Sign in with your email'}
+        message={
+          codeSent
+            ? `We sent a 6-digit code to ${email.trim()}. It works for 10 minutes.`
+            : "We'll email you a code. No password needed."
+        }
+      />
       <Field
         label="Email address"
         value={email}
@@ -65,8 +73,10 @@ export default function SignIn() {
         keyboardType="email-address"
         autoCapitalize="none"
         autoComplete="email"
+        textContentType="emailAddress"
         editable={!codeSent}
         error={fieldErrors.email}
+        onSubmitEditing={codeSent ? undefined : sendCode}
       />
       {codeSent ? (
         <>
@@ -77,22 +87,23 @@ export default function SignIn() {
             keyboardType="number-pad"
             maxLength={6}
             autoComplete="one-time-code"
+            textContentType="oneTimeCode"
+            autoFocus
             error={fieldErrors.code}
           />
           <ErrorText message={error} />
-          <Button label="Sign in" onPress={signIn} busy={busy} />
-          <Button label="Use a different email" kind="secondary" onPress={() => setCodeSent(false)} />
+          <Button label="Sign in" onPress={signIn} busy={busy} disabled={code.trim().length !== 6} />
+          <Button label="Use a different email" kind="plain" onPress={() => setCodeSent(false)} />
         </>
       ) : (
         <>
           <ErrorText message={error} />
-          <Button label="Email me a code" onPress={sendCode} busy={busy} />
+          <Button label="Email me a code" onPress={sendCode} busy={busy} disabled={!email.trim()} />
+          <Body muted center>
+            We only use your email for claims and lost reports.
+          </Body>
         </>
       )}
     </Screen>
   );
-}
-
-function pick(tokens: TokenResponse) {
-  return { accessToken: tokens.accessToken, refreshToken: tokens.refreshToken };
 }

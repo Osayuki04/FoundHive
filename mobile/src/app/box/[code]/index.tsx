@@ -1,15 +1,21 @@
 // Lesson 15: inside one institution's box. Search, filter by category, and load more as you scroll.
 
-import { useCallback, useEffect, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { FlatList, RefreshControl, Text, View } from 'react-native';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import { CATEGORIES, type Category, type Page, type PublicBox, type PublicItem } from '@/api/types';
+import { Icon } from '@/components/Icon';
 import { ItemCard } from '@/components/ItemCard';
-import { Body, Button, Choices, ErrorText, Field, Loading, Title } from '@/components/ui';
+import { Button, Choices, EmptyState, ErrorText, SearchBar, SkeletonList } from '@/components/ui';
 import { nice } from '@/lib/format';
+import { rememberBox } from '@/lib/store';
+import { radius, space, type, useColours } from '@/theme';
+import { makeStyles } from '@/theme/makeStyles';
 
 export default function Box() {
+  const s = useStyles();
+  const c = useColours();
   // The [code] in the file name arrives here, like $_GET['code'] in PHP.
   const { code } = useLocalSearchParams<{ code: string }>();
   const base = `/api/v1/public/boxes/${code}`;
@@ -22,9 +28,11 @@ export default function Box() {
   const [category, setCategory] = useState<Category | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const latest = useRef(0);
 
   const load = useCallback(
     async (pageNumber: number) => {
+      const ticket = ++latest.current;
       setLoading(true);
       setError(null);
       try {
@@ -32,77 +40,113 @@ export default function Box() {
         if (words.trim()) query.set('q', words.trim());
         if (category) query.set('category', category);
         const result = await api<Page<PublicItem>>(`${base}/items?${query}`, { auth: false });
+        if (ticket !== latest.current) return;
         // Page 0 replaces the list; later pages are added to the end.
         setItems((before) => (pageNumber === 0 ? result.content : [...before, ...result.content]));
         setPage(pageNumber);
         setLastPage(pageNumber + 1 >= result.totalPages);
       } catch (e) {
-        setError(e instanceof ApiError ? e.message : 'Something went wrong.');
+        if (ticket === latest.current) setError(e instanceof ApiError ? e.message : 'Something went wrong.');
       } finally {
-        setLoading(false);
+        if (ticket === latest.current) setLoading(false);
       }
     },
     [base, words, category],
   );
 
   useEffect(() => {
-    api<PublicBox>(base, { auth: false }).then(setBox).catch((e: ApiError) => setError(e.message));
-  }, [base]);
+    api<PublicBox>(base, { auth: false })
+      .then((found) => {
+        setBox(found);
+        rememberBox({ code, name: found.institutionName });
+      })
+      .catch((e: ApiError) => setError(e.status === 404 ? 'No box has this code.' : e.message));
+  }, [base, code]);
 
-  // Search again whenever the category changes (typing waits for the Search button).
+  // Search again shortly after typing stops, and at once when the category changes.
   useEffect(() => {
-    load(0);
-  }, [category]); // eslint-disable-line react-hooks/exhaustive-deps
+    const timer = setTimeout(() => load(0), 300);
+    return () => clearTimeout(timer);
+  }, [load]);
+
+  const filtered = Boolean(words.trim() || category);
 
   return (
-    <FlatList
-      style={styles.list}
-      contentContainerStyle={styles.inside}
-      data={items}
-      keyExtractor={(item) => item.id}
-      refreshControl={<RefreshControl refreshing={loading && page === 0} onRefresh={() => load(0)} />}
-      onEndReached={() => !loading && !lastPage && load(page + 1)}
-      onEndReachedThreshold={0.5}
-      ListHeaderComponent={
-        <View style={styles.header}>
-          <Title>{box?.institutionName ?? ' '}</Title>
-          {box ? <Body muted>{box.itemsInTheBox} item(s) waiting to be collected</Body> : null}
-          <Field
-            label="Search"
-            value={words}
-            onChangeText={setWords}
-            placeholder="wallet, umbrella, keys..."
-            returnKeyType="search"
-            onSubmitEditing={() => load(0)}
-          />
-          <Choices options={CATEGORIES} value={category} onChange={setCategory} label={nice} />
-          <ErrorText message={error} />
-        </View>
-      }
-      renderItem={({ item }) => (
-        <ItemCard item={item} onPress={() => router.push(`/box/${code}/item/${item.id}`)} />
-      )}
-      ListEmptyComponent={
-        loading ? (
-          <Loading />
-        ) : (
-          <View style={styles.header}>
-            <Body muted>Nothing matches. If you lost something here, tell the desk and we'll let you know if it turns up.</Body>
-            <Button label="Report something lost" onPress={() => router.push(`/box/${code}/report`)} />
+    <>
+      <Stack.Screen options={{ title: box?.institutionName ?? 'Lost property' }} />
+      <FlatList
+        style={s.list}
+        contentContainerStyle={s.inside}
+        contentInsetAdjustmentBehavior="automatic"
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+        data={items}
+        keyExtractor={(item) => item.id}
+        refreshControl={<RefreshControl refreshing={loading && page === 0 && items.length > 0} onRefresh={() => load(0)} tintColor={c.accent} />}
+        onEndReached={() => !loading && !lastPage && load(page + 1)}
+        onEndReachedThreshold={0.5}
+        ListHeaderComponent={
+          <View style={s.header}>
+            <View style={s.summary}>
+              <View style={s.summaryIcon}>
+                <Icon name="building" size={24} color={c.onPrimary} />
+              </View>
+              <View style={s.flex}>
+                <Text style={s.summaryName} numberOfLines={2}>
+                  {box?.institutionName ?? ' '}
+                </Text>
+                <Text style={s.summaryCount}>
+                  {box ? `${box.itemsInTheBox} item${box.itemsInTheBox === 1 ? '' : 's'} waiting to be collected` : ' '}
+                </Text>
+              </View>
+            </View>
+            <SearchBar value={words} onChangeText={setWords} placeholder="Wallet, umbrella, keys…" />
+            <Choices options={CATEGORIES} value={category} onChange={setCategory} label={nice} allLabel="All" />
+            <ErrorText message={error} />
+            {loading && items.length === 0 ? <SkeletonList rows={4} /> : null}
           </View>
-        )
-      }
-      ListFooterComponent={
-        items.length > 0 ? (
-          <Button label="Not here? Report it lost" kind="secondary" onPress={() => router.push(`/box/${code}/report`)} />
-        ) : undefined
-      }
-    />
+        }
+        renderItem={({ item }) => <ItemCard item={item} onPress={() => router.push(`/box/${code}/item/${item.id}`)} />}
+        ListEmptyComponent={
+          loading || error ? undefined : (
+            <EmptyState
+              icon="search"
+              title={filtered ? 'Nothing matches' : 'The box is empty'}
+              message="If you lost something here, report it. We'll let you know if it's handed in."
+              action={<Button label="Report something lost" icon="bell" onPress={() => router.push(`/box/${code}/report`)} />}
+            />
+          )
+        }
+        ListFooterComponent={
+          items.length > 0 ? (
+            <View style={s.footer}>
+              {loading ? <SkeletonList rows={1} /> : null}
+              <Text style={s.footerText}>Not here?</Text>
+              <Button label="Report it lost" icon="bell" kind="secondary" onPress={() => router.push(`/box/${code}/report`)} />
+            </View>
+          ) : undefined
+        }
+      />
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  list: { flex: 1, backgroundColor: '#F6F8FA' },
-  inside: { padding: 16, gap: 12, paddingBottom: 48 },
-  header: { gap: 12 },
-});
+const useStyles = makeStyles((c) => ({
+  flex: { flex: 1 },
+  list: { flex: 1, backgroundColor: c.grouped },
+  inside: { padding: space.lg, gap: space.md, paddingBottom: space.xxl * 2 },
+  header: { gap: space.md },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: space.md },
+  summaryIcon: {
+    width: 52,
+    height: 52,
+    borderRadius: radius.sm,
+    backgroundColor: c.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  summaryName: { ...type.title2, color: c.text },
+  summaryCount: { ...type.subhead, color: c.textSecondary },
+  footer: { gap: space.sm, marginTop: space.lg },
+  footerText: { ...type.subhead, color: c.textSecondary, textAlign: 'center' },
+}));

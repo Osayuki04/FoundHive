@@ -6,7 +6,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import { CATEGORIES, type Category, type LostReport } from '@/api/types';
 import { NeedsSignIn } from '@/auth/Guard';
-import { Body, Button, Choices, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { Button, Caption, Choices, EmptyState, ErrorText, Field, Screen, Title } from '@/components/ui';
 import { nice, today } from '@/lib/format';
 
 export default function ReportScreen() {
@@ -51,36 +51,38 @@ function ReportForm() {
 
   if (saved) {
     return (
-      <Screen>
-        <Title>We'll keep an eye out</Title>
-        <Body>
-          {saved.possibleMatches.length > 0
-            ? `${saved.possibleMatches.length} item(s) already in the box might be yours. Have a look.`
-            : "If something like it is handed in, we'll email you and send a notification."}
-        </Body>
-        <Button label="Look in the box" onPress={() => router.replace(`/box/${code}`)} />
-        <Button label="My reports" kind="secondary" onPress={() => router.replace('/me')} />
+      <Screen grouped>
+        <EmptyState
+          icon="bell"
+          title="We'll keep an eye out"
+          message={
+            saved.possibleMatches.length > 0
+              ? `${saved.possibleMatches.length} item(s) already in the box might be yours. Have a look.`
+              : "If something like it is handed in, we'll email you and send a notification."
+          }
+        />
+        <Button label="Look in the box" onPress={() => router.back()} />
+        <Button label="See my reports" kind="plain" onPress={() => router.navigate('/me')} />
       </Screen>
     );
   }
 
   return (
-    <Screen>
+    <Screen grouped>
       <Title>What did you lose?</Title>
       <Choices options={CATEGORIES} value={category} onChange={setCategory} label={nice} />
-      {fieldErrors.category ? <Body muted>{fieldErrors.category}</Body> : null}
+      {fieldErrors.category ? <Caption>{fieldErrors.category}</Caption> : null}
       <Field
         label="Describe it"
         value={description}
         onChangeText={setDescription}
         multiline
-        style={{ minHeight: 100, textAlignVertical: 'top', paddingTop: 12 }}
         error={fieldErrors.description}
       />
-      <Field label="When? (year-month-day)" value={dateLost} onChangeText={setDateLost} error={fieldErrors.dateLost} />
+      <Field label="When?" hint="Year-month-day, like 2026-12-01" value={dateLost} onChangeText={setDateLost} error={fieldErrors.dateLost} />
       <Field label="Where? (optional)" value={whereLost} onChangeText={setWhereLost} error={fieldErrors.whereLost} />
       <ErrorText message={error} />
-      <Button label="Send report" onPress={submit} busy={busy} />
+      <Button label="Send report" icon="bell" onPress={submit} busy={busy} />
     </Screen>
   );
 }
