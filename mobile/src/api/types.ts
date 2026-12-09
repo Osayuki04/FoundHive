@@ -31,6 +31,13 @@ export interface PublicItem {
   photoUrl: string | null;
 }
 
+/** One institution in the public directory (PublicInstitutionResponse.java). */
+export interface PublicInstitution {
+  name: string;
+  publicCode: string;
+  itemsInTheBox: number;
+}
+
 export interface PublicBox {
   institutionName: string;
   itemsInTheBox: number;
