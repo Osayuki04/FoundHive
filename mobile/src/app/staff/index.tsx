@@ -1,16 +1,17 @@
-// Lesson 17: the desk's home screen: the items in the box, newest first, plus the desk's jobs.
+// Lesson 17: the desk's home screen: the desk's jobs, then the items in the box, newest first.
 
 import { useCallback, useState } from 'react';
-import { FlatList, RefreshControl, StyleSheet, View } from 'react-native';
-import { router, useFocusEffect } from 'expo-router';
+import { FlatList, RefreshControl, View } from 'react-native';
+import { router, Stack, useFocusEffect } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { ItemStatus, Page, StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { signOut } from '@/auth/signOut';
 import { ItemCard } from '@/components/ItemCard';
-import { Body, Button, Choices, ErrorText, Pill, Title } from '@/components/ui';
+import { Choices, EmptyState, ErrorText, Pill, Row, Section, SkeletonList } from '@/components/ui';
 import { nice } from '@/lib/format';
+import { space, useColours } from '@/theme';
+import { makeStyles } from '@/theme/makeStyles';
 
 const STATUSES: ItemStatus[] = ['HELD', 'OVERDUE', 'CLAIMED', 'RETURNED', 'DONATED', 'DISPOSED'];
 
@@ -23,10 +24,12 @@ export default function StaffHomeScreen() {
 }
 
 function StaffHome() {
+  const s = useStyles();
+  const c = useColours();
   const session = useSession();
   const slug = session?.kind === 'staff' ? session.slug : '';
   const [status, setStatus] = useState<ItemStatus | null>(null);
-  const [items, setItems] = useState<StaffItem[]>([]);
+  const [items, setItems] = useState<StaffItem[] | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,54 +55,46 @@ function StaffHome() {
   );
 
   return (
-    <FlatList
-      style={styles.list}
-      contentContainerStyle={styles.inside}
-      data={items}
-      keyExtractor={(item) => item.id}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-      ListHeaderComponent={
-        <View style={styles.header}>
-          <Title>{session?.kind === 'staff' ? session.institutionName : ''}</Title>
-          <Button label="Add a found item" onPress={() => router.push('/staff/add-item')} />
-          <View style={styles.row}>
-            <View style={styles.half}>
-              <Button label="Claims" kind="secondary" onPress={() => router.push('/staff/claims')} />
-            </View>
-            <View style={styles.half}>
-              <Button label="Hand over" kind="secondary" onPress={() => router.push('/staff/pickup')} />
-            </View>
+    <>
+      <Stack.Screen options={{ title: session?.kind === 'staff' ? session.institutionName : 'Staff desk' }} />
+      <FlatList
+        style={s.list}
+        contentContainerStyle={s.inside}
+        contentInsetAdjustmentBehavior="automatic"
+        data={items ?? []}
+        keyExtractor={(item) => item.id}
+        refreshControl={<RefreshControl refreshing={loading && items !== null} onRefresh={load} tintColor={c.accent} />}
+        ListHeaderComponent={
+          <View style={s.header}>
+            <Section>
+              <Row icon="add" title="Add a found item" subtitle="Photo, description, where it was found" onPress={() => router.push('/staff/add-item')} />
+              <Row icon="claims" iconTint={c.primary} title="Claims" subtitle="Check who says it's theirs" onPress={() => router.push('/staff/claims')} />
+              <Row icon="handover" iconTint={c.highlight} title="Hand over an item" subtitle="Check the pickup code and ID" onPress={() => router.push('/staff/pickup')} />
+            </Section>
+            <Choices options={STATUSES} value={status} onChange={setStatus} label={nice} allLabel="All items" />
+            <ErrorText message={error} />
+            {items === null && loading ? <SkeletonList rows={4} /> : null}
           </View>
-          <Choices options={STATUSES} value={status} onChange={setStatus} label={nice} />
-          <ErrorText message={error} />
-        </View>
-      }
-      renderItem={({ item }) => (
-        <ItemCard
-          item={item}
-          onPress={() => router.push(`/staff/item/${item.id}`)}
-          footer={<Pill text={nice(item.status)} tone={item.overdue ? 'danger' : 'brand'} />}
-        />
-      )}
-      ListEmptyComponent={loading ? undefined : <Body muted>No items here.</Body>}
-      ListFooterComponent={
-        <Button
-          label="Sign out"
-          kind="secondary"
-          onPress={async () => {
-            await signOut();
-            router.replace('/');
-          }}
-        />
-      }
-    />
+        }
+        renderItem={({ item }) => (
+          <ItemCard
+            item={item}
+            onPress={() => router.push(`/staff/item/${item.id}`)}
+            footer={<Pill text={item.overdue ? 'Overdue' : nice(item.status)} tone={item.overdue ? 'danger' : 'brand'} />}
+          />
+        )}
+        ListEmptyComponent={
+          items === null ? undefined : (
+            <EmptyState icon="activity" title="No items here" message={status ? `Nothing is ${nice(status).toLowerCase()} right now.` : 'Add the first found item.'} />
+          )
+        }
+      />
+    </>
   );
 }
 
-const styles = StyleSheet.create({
-  list: { flex: 1, backgroundColor: '#F6F8FA' },
-  inside: { padding: 16, gap: 12, paddingBottom: 48 },
-  header: { gap: 12 },
-  row: { flexDirection: 'row', gap: 12 },
-  half: { flex: 1 },
-});
+const useStyles = makeStyles((c) => ({
+  list: { flex: 1, backgroundColor: c.grouped },
+  inside: { padding: space.lg, gap: space.md, paddingBottom: space.xxl * 2 },
+  header: { gap: space.md },
+}));

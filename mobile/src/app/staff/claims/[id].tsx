@@ -2,12 +2,13 @@
 // staff can compare them. Approving needs nothing else; rejecting needs a reason they will read.
 
 import { useCallback, useState } from 'react';
+import { Alert } from 'react-native';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { ClaimDetail } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { Body, Button, Card, ErrorText, Field, Loading, Pill, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, ErrorText, Field, Heading, Loading, Pill, Screen, Title } from '@/components/ui';
 import { formatDate, nice } from '@/lib/format';
 
 export default function ClaimDetailScreen() {
@@ -49,9 +50,21 @@ function ClaimReview() {
     }
   }
 
+  // Turning a claim down can't be undone, so ask first.
+  function confirmReject() {
+    if (!reason.trim()) {
+      setError('Write a reason first. The claimant will read it.');
+      return;
+    }
+    Alert.alert('Turn this claim down?', `${claim?.fullName} will be told: "${reason.trim()}"`, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Turn down', style: 'destructive', onPress: () => decide('reject') },
+    ]);
+  }
+
   if (!claim) {
     return error ? (
-      <Screen>
+      <Screen grouped>
         <ErrorText message={error} />
       </Screen>
     ) : (
@@ -59,7 +72,7 @@ function ClaimReview() {
     );
   }
   return (
-    <Screen>
+    <Screen grouped>
       <Title>{claim.item.name}</Title>
       <Pill text={nice(claim.status)} tone="brand" />
       {claim.otherOpenClaims > 0 ? (
@@ -67,16 +80,17 @@ function ClaimReview() {
       ) : null}
 
       <Card>
+        <Heading>What they say</Heading>
         <Body muted>
           {claim.fullName} · {claim.claimantEmail}
           {claim.phone ? ` · ${claim.phone}` : ''}
         </Body>
-        <Body>"{claim.description}"</Body>
+        <Body>“{claim.description}”</Body>
         {claim.whereLost ? <Body muted>Lost at: {claim.whereLost}</Body> : null}
       </Card>
 
       <Card>
-        <Body muted>Our private notes on the item</Body>
+        <Heading>Our private notes</Heading>
         <Body>{claim.item.privateDetails || 'None written down.'}</Body>
         <Body muted>Found {formatDate(claim.item.dateFound)}</Body>
       </Card>
@@ -90,9 +104,9 @@ function ClaimReview() {
 
       {claim.status === 'SUBMITTED' ? (
         <>
-          <Button label="Approve" busy={busy} onPress={() => decide('approve')} />
+          <Button label="Approve" icon="check" busy={busy} onPress={() => decide('approve')} />
           <Field label="Reason (needed to turn it down)" value={reason} onChangeText={setReason} multiline />
-          <Button label="Turn down" kind="danger" busy={busy} onPress={() => decide('reject')} />
+          <Button label="Turn down" kind="danger" busy={busy} onPress={confirmReject} />
         </>
       ) : null}
       {claim.decisionReason ? <Body muted>Reason given: {claim.decisionReason}</Body> : null}

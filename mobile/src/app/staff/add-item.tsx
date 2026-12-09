@@ -9,7 +9,7 @@ import { api, ApiError } from '@/api/client';
 import { CATEGORIES, type Category, type StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { Body, Button, Choices, ErrorText, Field, Screen } from '@/components/ui';
+import { Button, Caption, Choices, ErrorText, Field, Heading, Screen } from '@/components/ui';
 import { nice, today } from '@/lib/format';
 
 export default function AddItemScreen() {
@@ -86,9 +86,10 @@ function AddItem() {
   }
 
   return (
-    <Screen>
+    <Screen grouped>
+      <Heading>What kind of thing is it?</Heading>
       <Choices options={CATEGORIES} value={category} onChange={setCategory} label={nice} />
-      {fieldErrors.category ? <Body muted>{fieldErrors.category}</Body> : null}
+      {fieldErrors.category ? <Caption>{fieldErrors.category}</Caption> : null}
       <Field label="What is it?" value={name} onChangeText={setName} placeholder="Black umbrella" error={fieldErrors.name} />
       <Field label="Description (the public see this)" value={description} onChangeText={setDescription} multiline error={fieldErrors.description} />
       <Field
@@ -101,26 +102,26 @@ function AddItem() {
       />
       <Field label="Building" value={building} onChangeText={setBuilding} error={fieldErrors.building} />
       <Field label="Room" value={room} onChangeText={setRoom} error={fieldErrors.room} />
-      <Field label="Date found (year-month-day)" value={dateFound} onChangeText={setDateFound} error={fieldErrors.dateFound} />
+      <Field label="Date found" hint="Year-month-day, like 2026-12-01" value={dateFound} onChangeText={setDateFound} error={fieldErrors.dateFound} />
 
       {photo ? <Image source={{ uri: photo.uri }} style={styles.photo} /> : null}
       <View style={styles.row}>
         <View style={styles.half}>
-          <Button label="Take photo" kind="secondary" onPress={() => takePhoto(true)} />
+          <Button label="Take photo" icon="camera" kind="secondary" onPress={() => takePhoto(true)} />
         </View>
         <View style={styles.half}>
-          <Button label="Choose photo" kind="secondary" onPress={() => takePhoto(false)} />
+          <Button label="Library" icon="photo" kind="secondary" onPress={() => takePhoto(false)} />
         </View>
       </View>
 
       <ErrorText message={error} />
-      <Button label="Save item" onPress={save} busy={busy} />
+      <Button label="Save item" icon="check" onPress={save} busy={busy} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 12 },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 21 },
   row: { flexDirection: 'row', gap: 12 },
   half: { flex: 1 },
 });

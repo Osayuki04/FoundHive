@@ -1,13 +1,13 @@
 // Lesson 17: one item, as staff see it: the private notebook, the room, and what can happen next.
 
 import { useCallback, useState } from 'react';
-import { Image, StyleSheet } from 'react-native';
+import { Alert, Image, StyleSheet } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { ItemStatus, StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { Body, Button, Card, ErrorText, Field, Loading, Pill, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, ErrorText, Field, Heading, Loading, Pill, Row, Screen, Section, Title } from '@/components/ui';
 import { formatDate, nice } from '@/lib/format';
 
 export default function StaffItemScreen() {
@@ -50,9 +50,17 @@ function StaffItemDetail() {
 
   const close = (status: ItemStatus) => change({ status, note: note.trim() || null }, '/status');
 
+  // Closing an item can't be undone, so ask first.
+  function confirmClose(status: ItemStatus, title: string) {
+    Alert.alert(title, 'The item leaves the box and the public can no longer see it.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Confirm', style: status === 'DISPOSED' ? 'destructive' : 'default', onPress: () => close(status) },
+    ]);
+  }
+
   if (!item) {
     return error ? (
-      <Screen>
+      <Screen grouped>
         <ErrorText message={error} />
       </Screen>
     ) : (
@@ -61,19 +69,20 @@ function StaffItemDetail() {
   }
   const open = item.status === 'HELD' || item.status === 'OVERDUE' || item.status === 'CLAIMED';
   return (
-    <Screen>
+    <Screen grouped>
       {item.photoUrl ? <Image source={{ uri: item.photoUrl }} style={styles.photo} /> : null}
       <Title>{item.name}</Title>
       <Pill text={nice(item.status)} tone={item.overdue ? 'danger' : 'brand'} />
-      <Body muted>
-        {nice(item.category)} · found {formatDate(item.dateFound)} · keep until {formatDate(item.dueDate)}
-      </Body>
-      <Body>
-        {[item.building, item.room].filter(Boolean).join(', ') || 'No location written down'}
-      </Body>
       {item.description ? <Body>{item.description}</Body> : null}
+      <Section>
+        <Row icon={item.category} title="Category" value={nice(item.category)} />
+        <Row icon="calendar" title="Found" value={formatDate(item.dateFound)} />
+        <Row icon="history" title="Keep until" value={formatDate(item.dueDate)} />
+        <Row icon="location" title="Where" value={[item.building, item.room].filter(Boolean).join(', ') || 'Not written down'} />
+      </Section>
       <Card>
-        <Body muted>Private details (never shown to the public)</Body>
+        <Heading>Private details</Heading>
+        <Body muted>Never shown to the public. Compare them with what claimants say.</Body>
         <Body>{item.privateDetails || 'None written down.'}</Body>
       </Card>
       {item.statusNote ? <Body muted>Note: {item.statusNote}</Body> : null}
@@ -90,11 +99,11 @@ function StaffItemDetail() {
       {open ? (
         <>
           <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Given back to its owner at the desk" />
-          <Button label="Given back to the owner" busy={busy} onPress={() => close('RETURNED')} />
+          <Button label="Given back to the owner" icon="check" busy={busy} onPress={() => confirmClose('RETURNED', 'Given back to the owner?')} />
           {item.status === 'OVERDUE' ? (
             <>
-              <Button label="Donated" kind="secondary" busy={busy} onPress={() => close('DONATED')} />
-              <Button label="Thrown away" kind="danger" busy={busy} onPress={() => close('DISPOSED')} />
+              <Button label="Donated" kind="secondary" busy={busy} onPress={() => confirmClose('DONATED', 'Mark as donated?')} />
+              <Button label="Thrown away" kind="danger" busy={busy} onPress={() => confirmClose('DISPOSED', 'Mark as thrown away?')} />
             </>
           ) : null}
         </>
@@ -105,5 +114,5 @@ function StaffItemDetail() {
 }
 
 const styles = StyleSheet.create({
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 12 },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 21 },
 });

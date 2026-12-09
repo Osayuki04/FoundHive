@@ -6,7 +6,7 @@ import { api, ApiError } from '@/api/client';
 import type { ClaimDetail } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { Body, Button, Card, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { Body, Button, Card, ErrorText, Field, Heading, Screen } from '@/components/ui';
 
 export default function PickupScreen() {
   return (
@@ -45,26 +45,27 @@ function Pickup() {
   }
 
   return (
-    <Screen>
-      <Title>Hand over an item</Title>
+    <Screen grouped>
+      <Body muted>Ask for their pickup code, then check their photo ID matches the name on the claim.</Body>
       {done ? (
         <Card>
+          <Heading>Handed over</Heading>
           <Body>
-            Done: {done.item.name} was given to {done.fullName}.
+            {done.item.name} was given to {done.fullName}.
           </Body>
         </Card>
       ) : null}
-      <Field label="Pickup code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} />
+      <Field label="Pickup code" value={code} onChangeText={setCode} autoCapitalize="none" autoCorrect={false} style={{ fontVariant: ['tabular-nums'] }} />
       <View style={styles.row}>
         <Switch value={idChecked} onValueChange={setIdChecked} accessibilityLabel="I checked their photo ID" />
         <Body>I checked their photo ID, and the name matches the claim</Body>
       </View>
       <ErrorText message={error} />
-      <Button label="Hand it over" busy={busy} disabled={!idChecked || !code.trim()} onPress={handOver} />
+      <Button label="Hand it over" icon="handover" busy={busy} disabled={!idChecked || !code.trim()} onPress={handOver} />
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 48 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingRight: 48, paddingVertical: 8 },
 });

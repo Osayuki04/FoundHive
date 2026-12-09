@@ -5,7 +5,7 @@ import { router } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { Me, TokenResponse } from '@/api/types';
 import { setSession } from '@/auth/session';
-import { Body, Button, ErrorText, Field, Screen, Title } from '@/components/ui';
+import { Button, EmptyState, ErrorText, Field, Screen } from '@/components/ui';
 
 export default function StaffSignIn() {
   const [email, setEmail] = useState('');
@@ -32,7 +32,8 @@ export default function StaffSignIn() {
         accessToken: tokens.accessToken,
         refreshToken: tokens.refreshToken,
       });
-      router.replace('/staff');
+      router.dismiss();
+      router.push('/staff');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
     } finally {
@@ -42,12 +43,11 @@ export default function StaffSignIn() {
 
   return (
     <Screen>
-      <Title>Staff sign in</Title>
-      <Body muted>Use the account your institution's owner invited you with.</Body>
-      <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" />
+      <EmptyState icon="staff" title="Staff sign in" message="Use the account your institution's owner invited you with." />
+      <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" textContentType="username" />
+      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="password" textContentType="password" onSubmitEditing={signIn} />
       <ErrorText message={error} />
-      <Button label="Sign in" onPress={signIn} busy={busy} />
+      <Button label="Sign in" onPress={signIn} busy={busy} disabled={!email.trim() || !password} />
     </Screen>
   );
 }
