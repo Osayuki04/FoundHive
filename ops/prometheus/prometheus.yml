@@ -1,0 +1,14 @@
+# Lesson 19: Prometheus visits the app every 15 seconds and writes down its numbers.
+# Start it with:  docker compose --profile observability up -d   then open http://localhost:9090
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: foundhive
+    metrics_path: /actuator/prometheus
+    static_configs:
+      # host.docker.internal = "the PC this container runs on", where Spring Boot is running.
+      - targets: ["host.docker.internal:8080"]
+
+rule_files:
+  - alerts.yml
