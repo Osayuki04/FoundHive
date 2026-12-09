@@ -44,4 +44,10 @@ public class Jewellery extends Item {
     public int getEstimatedValue() {
         return estimatedValue;
     }
+
+    /** Lesson 9: this photo is never shown to the public. */
+    @Override
+    public boolean photoCanBePublic() {
+        return false;
+    }
 }
