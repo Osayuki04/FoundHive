@@ -3,6 +3,7 @@ package com.foundhive.security;
 import java.util.Optional;
 import java.util.UUID;
 
+import com.foundhive.exception.ForbiddenException;
 import com.foundhive.exception.UnauthorizedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -29,9 +30,29 @@ public class CurrentUser {
         return UUID.fromString(token().getClaimAsString(AccessTokenIssuer.INSTITUTION_CLAIM));
     }
 
-    /** The institution from the token, or empty if nobody is logged in. */
+    /**
+     * The institution from the token, or empty if nobody is logged in, or if it's a claimant's token
+     * (lesson 11), which has no institution.
+     */
     public Optional<UUID> institutionIdIfLoggedIn() {
-        return jwt().map(jwt -> UUID.fromString(jwt.getClaimAsString(AccessTokenIssuer.INSTITUTION_CLAIM)));
+        return jwt().map(jwt -> jwt.getClaimAsString(AccessTokenIssuer.INSTITUTION_CLAIM)).map(UUID::fromString);
+    }
+
+    /**
+     * Lesson 11: the logged-in member of the public. Throws 401 if nobody is logged in, and 403 if it's
+     * a member of staff (staff file reports and claims with a personal account, like everyone else).
+     */
+    public UUID claimantId() {
+        Jwt jwt = token();
+        if (!AccessTokenIssuer.CLAIMANT_ROLE.equals(jwt.getClaimAsString(AccessTokenIssuer.ROLE_CLAIM))) {
+            throw new ForbiddenException("Log in with your email code to do this.");
+        }
+        return UUID.fromString(jwt.getSubject());
+    }
+
+    /** Lesson 18: "OWNER", "STAFF" or "CLAIMANT". */
+    public String role() {
+        return token().getClaimAsString(AccessTokenIssuer.ROLE_CLAIM);
     }
 
     private Jwt token() {

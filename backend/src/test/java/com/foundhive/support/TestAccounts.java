@@ -31,6 +31,14 @@ public class TestAccounts {
         }
     }
 
+    /** Lesson 11: a logged-in member of the public. */
+    public record Claimant(String email, String accessToken, String refreshToken) {
+
+        public String bearer() {
+            return "Bearer " + accessToken;
+        }
+    }
+
     private final MockMvc mvc;
     private final RecordingEmailSender emails;
 
@@ -77,5 +85,22 @@ public class TestAccounts {
         String me = mvc.perform(get("/api/v1/auth/me").header("Authorization", "Bearer " + accessToken))
                 .andReturn().getResponse().getContentAsString();
         return new Account(slug, email, UUID.fromString(JsonPath.read(me, "$.id")), accessToken, refreshToken);
+    }
+
+    /** Lesson 11: someone who asked for a code and typed it in. */
+    public Claimant newClaimant() throws Exception {
+        String email = "lost-" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+        return claimantLogIn(email);
+    }
+
+    public Claimant claimantLogIn(String email) throws Exception {
+        mvc.perform(post("/api/v1/public/login-code").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"" + email + "\"}"))
+                .andExpect(status().isAccepted());
+        String body = mvc.perform(post("/api/v1/public/login").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\": \"" + email + "\", \"code\": \"" + emails.loginCodeFor(email) + "\"}"))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        return new Claimant(email, JsonPath.read(body, "$.accessToken"), JsonPath.read(body, "$.refreshToken"));
     }
 }

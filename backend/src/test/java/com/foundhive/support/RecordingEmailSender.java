@@ -19,6 +19,8 @@ public class RecordingEmailSender implements EmailSender {
     private static final Pattern LINK_TOKEN = Pattern.compile("token=([A-Za-z0-9_-]+)");
     private static final Pattern CODE_LINE = Pattern.compile("code is:\\s+([A-Za-z0-9_-]{20,})");
 
+    private static final Pattern LOGIN_CODE = Pattern.compile("Your FoundHive code is: (\\d{6})");
+
     private final List<SentEmail> sent = new CopyOnWriteArrayList<>();
 
     @Override
@@ -47,6 +49,11 @@ public class RecordingEmailSender implements EmailSender {
     /** The code from the newest invitation sent to this address. */
     public String invitationTokenFor(String to) {
         return find(CODE_LINE, lastTo(to).body());
+    }
+
+    /** Lesson 11: the newest 6-digit login code sent to this address. */
+    public String loginCodeFor(String to) {
+        return find(LOGIN_CODE, lastTo(to).body());
     }
 
     private static String find(Pattern pattern, String body) {

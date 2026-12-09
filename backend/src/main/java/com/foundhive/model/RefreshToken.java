@@ -33,8 +33,13 @@ public class RefreshToken {
     @Version
     private long version;
 
-    @Column(nullable = false, updatable = false)
+    /** A member of staff's token has a userId... */
+    @Column(updatable = false)
     private UUID userId;
+
+    /** ...a claimant's token (lesson 11) has a claimantId instead. Never both. */
+    @Column(updatable = false)
+    private UUID claimantId;
 
     @Column(nullable = false, updatable = false)
     private UUID familyId;
@@ -61,6 +66,21 @@ public class RefreshToken {
         this.familyId = familyId;
         this.tokenHash = tokenHash;
         this.expiresAt = expiresAt;
+    }
+
+    /** Lesson 11: a refresh token for a member of the public. */
+    public static RefreshToken forClaimant(UUID claimantId, UUID familyId, String tokenHash, Instant expiresAt) {
+        RefreshToken token = new RefreshToken(null, familyId, tokenHash, expiresAt);
+        token.claimantId = claimantId;
+        return token;
+    }
+
+    public boolean isForClaimant() {
+        return claimantId != null;
+    }
+
+    public UUID getClaimantId() {
+        return claimantId;
     }
 
     public boolean isUsed() {
