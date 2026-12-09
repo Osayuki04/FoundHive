@@ -3,6 +3,7 @@ package com.foundhive.controller;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -11,8 +12,8 @@ import java.util.UUID;
 
 import com.foundhive.TestcontainersConfiguration;
 import com.foundhive.support.RecordingEmailSender;
-import com.foundhive.support.TestAccounts;
 import com.foundhive.support.TestAccounts.Account;
+import com.foundhive.support.TestAccounts;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -120,25 +121,29 @@ class ItemApiTest {
     }
 
     @Test
-    void claimingTwiceOrWithAnOldVersionAnswers409() throws Exception {
+    void changingAnItemWithAnOldVersionAnswers409() throws Exception {
         String id = addItem("Phone", "2026-12-01");
 
-        mvc.perform(post(items + "/" + id + "/claim").header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"version\": 0}"))
+        mvc.perform(put(items + "/" + id + "/status").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"RETURNED\", \"version\": 0, \"note\": \"Owner came to the desk\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CLAIMED"))
+                .andExpect(jsonPath("$.status").value("RETURNED"))
+                .andExpect(jsonPath("$.statusNote").value("Owner came to the desk"))
                 .andExpect(jsonPath("$.version").value(1));
 
         // Someone else still has the page open from before, showing version 0.
-        mvc.perform(post(items + "/" + id + "/claim").header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"version\": 0}"))
+        mvc.perform(put(items + "/" + id + "/status").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"RETURNED\", \"version\": 0}"))
                 .andExpect(status().isConflict());
 
-        // Even with the right version, it can't be claimed again.
-        mvc.perform(post(items + "/" + id + "/claim").header("Authorization", owner.bearer()).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"version\": 1}"))
+        // Even with the right version, a returned item can't be returned again.
+        mvc.perform(put(items + "/" + id + "/status").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"RETURNED\", \"version\": 1}"))
                 .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail").value("This item has already been claimed."));
+                .andExpect(jsonPath("$.detail").value("This item is already returned."));
     }
 
     private String addItem(String name, String dateFound) throws Exception {

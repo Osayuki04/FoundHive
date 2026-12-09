@@ -4,12 +4,16 @@ import java.util.UUID;
 
 import com.foundhive.model.AuditAction;
 
-public record ItemClaimed(UUID institutionId, UUID actorUserId, UUID itemId, String itemName)
+/**
+ * Lesson 8: staff changed an item. {@code whatChanged} names the fields, never their contents,
+ * because private details must not leak into the log.
+ */
+public record ItemUpdated(UUID institutionId, UUID actorUserId, UUID itemId, String itemName, String whatChanged)
         implements AuditableEvent {
 
     @Override
     public AuditAction action() {
-        return AuditAction.ITEM_CLAIMED;
+        return AuditAction.ITEM_UPDATED;
     }
 
     @Override
@@ -24,6 +28,6 @@ public record ItemClaimed(UUID institutionId, UUID actorUserId, UUID itemId, Str
 
     @Override
     public String details() {
-        return "Handed back \"" + itemName + "\"";
+        return "Changed " + whatChanged + " of \"" + itemName + "\"";
     }
 }
