@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 
 import com.foundhive.config.AppProperties;
+import com.foundhive.ratelimit.RateLimiter;
 import com.foundhive.repository.InstitutionRepository;
 import com.foundhive.security.CurrentUser;
 import com.foundhive.security.ProblemJsonHandlers;
@@ -52,6 +53,10 @@ class StatusControllerTest {
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
+
+    /** Lesson 13: the rate-limit rules are web helpers too. A pretend limiter lets everything through. */
+    @MockitoBean
+    private RateLimiter rateLimiter;
 
     @Autowired
     private MockMvc mockMvc;
