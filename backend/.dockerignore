@@ -1,0 +1,5 @@
+# Lesson 20: what Docker must NOT copy into the image. Like .gitignore, for images.
+target
+requests
+.env
+*.log
