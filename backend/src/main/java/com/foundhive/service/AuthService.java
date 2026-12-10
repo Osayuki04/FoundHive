@@ -4,6 +4,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.foundhive.config.PublicBoxProperties;
 import com.foundhive.config.SecurityProperties;
 import com.foundhive.dto.InstitutionResponse;
 import com.foundhive.dto.MeResponse;
@@ -12,7 +13,10 @@ import com.foundhive.event.LoggedIn;
 import com.foundhive.exception.ForbiddenException;
 import com.foundhive.exception.UnauthorizedException;
 import com.foundhive.model.AppUser;
+import com.foundhive.model.Claimant;
 import com.foundhive.model.RefreshToken;
+import com.foundhive.ratelimit.RateLimiter;
+import com.foundhive.repository.ClaimantRepository;
 import com.foundhive.repository.InstitutionRepository;
 import com.foundhive.repository.RefreshTokenRepository;
 import com.foundhive.repository.UserRepository;
@@ -39,12 +43,16 @@ public class AuthService {
     private final ApplicationEventPublisher events;
     private final SecurityProperties properties;
     private final Clock clock;
+    private final PublicBoxProperties publicBox;
+    private final ClaimantRepository claimants;
+    private final RateLimiter rateLimiter;
     /** A real hash of a random password, used to keep "no such email" as slow as "wrong password". */
     private final String dummyHash;
 
     public AuthService(UserRepository users, InstitutionRepository institutions, RefreshTokenRepository refreshTokens,
             PasswordEncoder passwordEncoder, AccessTokenIssuer accessTokens, ApplicationEventPublisher events,
-            SecurityProperties properties, Clock clock) {
+            SecurityProperties properties, Clock clock, PublicBoxProperties publicBox, ClaimantRepository claimants,
+            RateLimiter rateLimiter) {
         this.users = users;
         this.institutions = institutions;
         this.refreshTokens = refreshTokens;
@@ -53,6 +61,9 @@ public class AuthService {
         this.events = events;
         this.properties = properties;
         this.clock = clock;
+        this.publicBox = publicBox;
+        this.claimants = claimants;
+        this.rateLimiter = rateLimiter;
         this.dummyHash = passwordEncoder.encode(SecureTokens.newToken());
     }
 
@@ -64,6 +75,9 @@ public class AuthService {
      */
     @Transactional
     public TokenResponse login(String email, String password) {
+        // Lesson 13: 5 tries per email per 15 minutes, whatever IP they come from. Stops someone
+        // using many computers ("a botnet") to guess one person's password.
+        rateLimiter.check("login-email", EmailAddresses.normalise(email));
         AppUser user = users.findByEmail(EmailAddresses.normalise(email)).orElse(null);
         if (user == null) {
             // Still run BCrypt once, so this answer takes as long as a wrong password does.
@@ -104,12 +118,18 @@ public class AuthService {
         if (token.isRevoked() || token.isExpired(now)) {
             throw new UnauthorizedException("That refresh token has expired or was ended. Log in again.");
         }
-        AppUser user = users.findById(token.getUserId())
-                .filter(AppUser::isActive)
-                .orElseThrow(() -> new UnauthorizedException("That refresh token isn't valid. Log in again."));
         token.markUsed(now);
         // Flush now: if another request used this same token a moment ago, @Version notices here (409).
         refreshTokens.flush();
+        if (token.isForClaimant()) {
+            // Lesson 11: a member of the public's login.
+            Claimant claimant = claimants.findById(token.getClaimantId())
+                    .orElseThrow(() -> new UnauthorizedException("That refresh token isn't valid. Log in again."));
+            return issueClaimantTokens(claimant, token.getFamilyId());
+        }
+        AppUser user = users.findById(token.getUserId())
+                .filter(AppUser::isActive)
+                .orElseThrow(() -> new UnauthorizedException("That refresh token isn't valid. Log in again."));
         // The new access token is made from the user as they are NOW, so a role change shows up here.
         return issueTokens(user, token.getFamilyId());
     }
@@ -126,8 +146,19 @@ public class AuthService {
         AppUser user = users.findById(userId).filter(AppUser::isActive)
                 .orElseThrow(() -> new UnauthorizedException("Log in again."));
         InstitutionResponse institution = institutions.findById(user.getInstitutionId())
-                .map(InstitutionResponse::from).orElseThrow();
+                .map(i -> InstitutionResponse.from(i, publicBox.linkFor(i.getPublicCode()))).orElseThrow();
         return new MeResponse(user.getId(), user.getEmail(), user.getDisplayName(), user.getRole(), institution);
+    }
+
+    /** Lesson 11: tokens for a member of the public who just proved they own their email. */
+    @Transactional
+    public TokenResponse issueClaimantTokens(Claimant claimant, UUID familyId) {
+        String refreshToken = SecureTokens.newToken();
+        Instant expiresAt = Instant.now(clock).plus(properties.refreshTokenLifetime());
+        refreshTokens.save(RefreshToken.forClaimant(claimant.getId(), familyId, SecureTokens.hash(refreshToken),
+                expiresAt));
+        return new TokenResponse(accessTokens.issueForClaimant(claimant), "Bearer", accessTokens.lifetimeSeconds(),
+                refreshToken);
     }
 
     private TokenResponse issueTokens(AppUser user, UUID familyId) {

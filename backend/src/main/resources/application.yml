@@ -12,6 +12,11 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  servlet:
+    multipart:
+      # Lesson 9: the biggest photo upload we accept. Bigger ones get 413 "Payload Too Large".
+      max-file-size: 5MB
+      max-request-size: 6MB
   mail:
     # On your computer, emails go to Mailpit (see docker-compose.yml): open http://localhost:8025 to read them.
     host: ${MAIL_HOST:localhost}
@@ -20,7 +25,7 @@ spring:
 foundhive:
   app:
     name: FoundHive
-    version: 0.7.0
+    version: 0.21.0
   email:
     from: FoundHive <no-reply@foundhive.local>
     # The start of the links we put in emails.
@@ -32,6 +37,49 @@ foundhive:
     refresh-token-lifetime: 30d
     email-link-lifetime: 24h
     invitation-lifetime: 7d
+    login-code-lifetime: 10m
+  public-box:
+    # Lesson 10: the start of the link inside every QR code. In production, your real web address.
+    link-base-url: ${PUBLIC_URL:http://localhost:8080}
+  storage:
+    # Lesson 9: where photos go. On your computer that's SeaweedFS (see docker-compose.yml).
+    endpoint: ${STORAGE_ENDPOINT:http://localhost:8333}
+    public-endpoint: ${STORAGE_PUBLIC_ENDPOINT:}
+    region: ${STORAGE_REGION:eu-west-2}
+    bucket: ${STORAGE_BUCKET:foundhive-photos}
+    access-key: ${STORAGE_ACCESS_KEY:}
+    secret-key: ${STORAGE_SECRET_KEY:}
+    create-bucket: ${STORAGE_CREATE_BUCKET:true}
+    link-lifetime: 10m
+  claims:
+    # Lesson 12: how long an approved claimant has to collect the item, and when we forget their answers.
+    pickup-time: 7d
+    forget-after: 90d
+  rate-limits:
+    # Lesson 13: how many tries each IP address (or email) gets. Redis keeps count.
+    enabled: true
+    redis-url: ${REDIS_URL:redis://localhost:6379}
+    limits:
+      login:          { requests: 10,  per: 1m }    # per IP
+      login-email:    { requests: 5,   per: 15m }   # per email address, from any IP
+      signup:         { requests: 5,   per: 1h }    # per IP
+      email-code:     { requests: 5,   per: 15m }   # per IP: login codes and "resend my link"
+      code-email:     { requests: 3,   per: 15m }   # per email address
+      refresh:        { requests: 30,  per: 1m }    # per IP
+      public-browse:  { requests: 120, per: 1m }    # per IP: looking in the box
+      public-write:   { requests: 20,  per: 1h }    # per IP: lost reports, claims, pickup codes
+      uploads:        { requests: 30,  per: 1m }    # per IP: photos
+      waitlist:       { requests: 60,  per: 1m }    # per IP: the waitlist form. The website server sends them all, so keep it roomy
+  push:
+    # Lesson 18: phone notifications go through Expo's push service. Set PUSH_ENABLED=false to send none.
+    enabled: ${PUSH_ENABLED:true}
+    url: https://exp.host/--/api/v2/push/send
+    access-token: ${EXPO_ACCESS_TOKEN:}
+  jobs:
+    # Lesson 8: when the nightly jobs run: second minute hour day month weekday.
+    overdue-cron: "0 0 2 * * *"
+    claims-cron: "0 30 2 * * *"
+    zone: Europe/London
 
 server:
   port: 8080
@@ -42,11 +90,26 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info
+        # Lesson 19: prometheus is the page of numbers Prometheus reads. In production it lives on a
+        # separate port (8081) that the internet can't reach (application-prod.yml, lesson 20).
+        include: health,info,prometheus
   endpoint:
     health:
       show-details: never
+      # Lesson 20: /actuator/health/liveness ("am I stuck?") and /readiness ("can I take requests?").
+      probes:
+        enabled: true
+  metrics:
+    distribution:
+      # Lesson 19: keep enough detail about request times to work out "95% of requests took under X".
+      percentiles-histogram:
+        http.server.requests: true
   health:
     # Don't report the app as "down" just because the email server isn't running.
     mail:
       enabled: false
+
+logging:
+  pattern:
+    # Lesson 19: put the request id (RequestIdFilter) on every log line.
+    correlation: "[%X{requestId:-}] "

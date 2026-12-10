@@ -41,4 +41,10 @@ public class Document extends Item {
     public String getOwnerName() {
         return ownerName;
     }
+
+    /** Lesson 9: this photo is never shown to the public. */
+    @Override
+    public boolean photoCanBePublic() {
+        return false;
+    }
 }

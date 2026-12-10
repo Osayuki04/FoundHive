@@ -32,9 +32,16 @@ public record CreateItemRequest(
         @Size(max = 1000, message = "Description must be 1000 characters or fewer")
         String description,
 
+        // Lesson 8: only staff ever see this. Put the details a real owner would know here.
+        @Size(max = 1000, message = "Private details must be 1000 characters or fewer")
+        String privateDetails,
+
         @NotNull(message = "Say which day the item was found")
         @PastOrPresent(message = "The date found can't be in the future")
         LocalDate dateFound,
+
+        // Lesson 8: leave it out to use the category's usual holding period.
+        LocalDate dueDate,
 
         @Size(max = 100) String building,
         @Size(max = 100) String room,

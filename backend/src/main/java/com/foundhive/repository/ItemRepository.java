@@ -1,5 +1,7 @@
 package com.foundhive.repository;
 
+import java.time.LocalDate;
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -8,6 +10,8 @@ import com.foundhive.model.ItemStatus;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 /**
  * Database access for items. This is an interface only: Spring Data writes the class that
@@ -41,4 +45,44 @@ public interface ItemRepository extends JpaRepository<Item, UUID> {
      * @return one page of matching items
      */
     Page<Item> findByStatus(ItemStatus status, Pageable pageable);
+
+    /**
+     * Lesson 8: for the nightly job. Finds HELD items past their due date in <b>every</b>
+     * institution.
+     *
+     * <p>{@code nativeQuery = true} means this is plain SQL that goes to PostgreSQL as written.
+     * Hibernate does not add the {@code @TenantId} filter to plain SQL, which is exactly what this
+     * job needs, and exactly why plain SQL needs care everywhere else.
+     *
+     * @return one row per item: [item id, institution id]
+     */
+    @Query(value = "SELECT id, institution_id FROM items WHERE status = 'HELD' AND due_date < :today",
+            nativeQuery = true)
+    List<Object[]> findHeldPastDueInAllInstitutions(@Param("today") LocalDate today);
+
+    /**
+     * Lesson 10: the public search. Only items still in the box, in the chosen categories, whose name
+     * or description contains the words.
+     *
+     * <p>This is JPQL (Hibernate's query language, about entities), not SQL, so the {@code @TenantId}
+     * filter still applies: only the current institution's items.
+     *
+     * @param pattern    a LIKE pattern such as "%umbrella%", already lower case and escaped
+     * @param categories which categories, like ["BAG", "OTHER"]
+     */
+    @Query("""
+            SELECT i FROM Item i
+            WHERE i.status IN :statuses
+              AND i.categoryCode IN :categories
+              AND (LOWER(i.name) LIKE :pattern ESCAPE '\\' OR LOWER(i.description) LIKE :pattern ESCAPE '\\')
+            """)
+    Page<Item> searchPublic(@Param("statuses") Collection<ItemStatus> statuses,
+            @Param("categories") Collection<String> categories, @Param("pattern") String pattern, Pageable pageable);
+
+    /**
+     * Lesson 11: items that could be what someone lost: still in the box, same category, found in a
+     * window of dates. Spring builds this one from the method name.
+     */
+    List<Item> findByStatusInAndCategoryCodeAndDateFoundBetween(Collection<ItemStatus> statuses, String categoryCode,
+            LocalDate from, LocalDate to);
 }

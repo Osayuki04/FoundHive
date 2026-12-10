@@ -1,0 +1,54 @@
+{
+  "expo": {
+    "name": "FoundHive",
+    "slug": "foundhive",
+    "version": "0.21.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.foundhive.app"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.foundhive.app"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "foundhive",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "FoundHive uses the camera to scan lost-property QR codes and photograph found items."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "FoundHive lets staff choose a photo of a found item."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#1F6FEB"
+        }
+      ],
+      "expo-font"
+    ],
+    "experiments": {
+      "typedRoutes": false
+    }
+  }
+}

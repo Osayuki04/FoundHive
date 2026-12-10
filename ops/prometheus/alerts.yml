@@ -1,0 +1,27 @@
+# Lesson 19: rules that turn numbers into "someone should look at this".
+groups:
+  - name: foundhive
+    rules:
+      - alert: RateLimiterDown
+        # Redis is unreachable and logins are not being limited (lesson 13 "fails open").
+        expr: increase(foundhive_ratelimit_unavailable_total[5m]) > 0
+        for: 5m
+        annotations:
+          summary: "Rate limits are off: the app can't reach Redis."
+
+      - alert: ManyServerErrors
+        # More than 5% of answers in the last 5 minutes were 5xx (our fault, not the user's).
+        expr: >
+          sum(rate(http_server_requests_seconds_count{outcome="SERVER_ERROR"}[5m]))
+            / sum(rate(http_server_requests_seconds_count[5m])) > 0.05
+        for: 5m
+        annotations:
+          summary: "More than 5% of requests are failing."
+
+      - alert: SlowAnswers
+        # 95% of requests should take under half a second.
+        expr: >
+          histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket[5m]))) > 0.5
+        for: 10m
+        annotations:
+          summary: "The slowest 5% of requests take more than 0.5 seconds."

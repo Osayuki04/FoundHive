@@ -1,19 +1,28 @@
 package com.foundhive.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
+import com.foundhive.dto.ChangeItemStatusRequest;
 import com.foundhive.dto.CreateItemRequest;
 import com.foundhive.dto.ItemResponse;
 import com.foundhive.dto.PageResponse;
+import com.foundhive.dto.UpdateItemRequest;
 import com.foundhive.event.ItemAdded;
-import com.foundhive.event.ItemClaimed;
+import com.foundhive.event.ItemPhotoChanged;
+import com.foundhive.event.ItemStatusChanged;
+import com.foundhive.event.ItemUpdated;
 import com.foundhive.exception.BadRequestException;
 import com.foundhive.exception.ConflictException;
 import com.foundhive.exception.NotFoundException;
 import com.foundhive.model.Accessory;
 import com.foundhive.model.Bag;
+import com.foundhive.model.ClaimStatus;
 import com.foundhive.model.Clothing;
 import com.foundhive.model.Document;
 import com.foundhive.model.Electronics;
@@ -22,6 +31,7 @@ import com.foundhive.model.ItemStatus;
 import com.foundhive.model.Jewellery;
 import com.foundhive.model.Keys;
 import com.foundhive.model.Other;
+import com.foundhive.repository.ClaimRepository;
 import com.foundhive.repository.ItemRepository;
 import com.foundhive.security.CurrentUser;
 import com.foundhive.tenant.TenantContext;
@@ -46,12 +56,17 @@ public class ItemService {
     private final Clock clock;
     private final CurrentUser currentUser;
     private final ApplicationEventPublisher events;
+    private final PhotoLinks photoLinks;
+    private final ClaimRepository claims;
 
-    public ItemService(ItemRepository items, Clock clock, CurrentUser currentUser, ApplicationEventPublisher events) {
+    public ItemService(ItemRepository items, Clock clock, CurrentUser currentUser, ApplicationEventPublisher events,
+            PhotoLinks photoLinks, ClaimRepository claims) {
         this.items = items;
         this.clock = clock;
         this.currentUser = currentUser;
         this.events = events;
+        this.photoLinks = photoLinks;
+        this.claims = claims;
     }
 
     /**
@@ -63,10 +78,16 @@ public class ItemService {
         if (request.building() != null || request.room() != null) {
             item.setLocation(request.building(), request.room());
         }
+        // Lesson 8: private details, who added it, and an optional different due date.
+        item.setPrivateDetails(blankToNull(request.privateDetails()));
+        item.setAddedBy(currentUser.id());
+        if (request.dueDate() != null) {
+            changeDueDate(item, request.dueDate());
+        }
         Item saved = items.save(item);
         // Lesson 7: tell anyone who's listening. The audit log listener writes it down.
         events.publishEvent(new ItemAdded(TenantContext.get(), currentUser.id(), saved.getId(), saved.getName()));
-        return ItemResponse.from(saved, today());
+        return toResponse(saved);
     }
 
     /**
@@ -74,7 +95,7 @@ public class ItemService {
      */
     @Transactional(readOnly = true)
     public ItemResponse get(UUID id) {
-        return ItemResponse.from(findOrThrow(id), today());
+        return toResponse(findOrThrow(id));
     }
 
     /**
@@ -91,30 +112,136 @@ public class ItemService {
                 ? items.findAll(pageable)
                 : items.findByStatus(status, pageable);
         LocalDate today = today();
-        return PageResponse.from(result, item -> ItemResponse.from(item, today));
+        return PageResponse.from(result, item -> ItemResponse.from(item, today, photoLinks.linkFor(item)));
     }
 
     /**
-     * Marks an item as claimed.
+     * Lesson 8: staff change an item's description, private details or due date.
      *
-     * @param expectedVersion the version the caller was looking at
-     * @throws ConflictException if the item changed since the caller looked, or is already claimed
+     * @throws ConflictException if the item changed since the caller looked at it
      */
     @Transactional
-    public ItemResponse claim(UUID id, long expectedVersion) {
+    public ItemResponse update(UUID id, UpdateItemRequest request) {
+        Item item = findAtVersion(id, request.version());
+        List<String> changed = new ArrayList<>();
+        if (request.description() != null) {
+            item.setDescription(blankToNull(request.description()));
+            changed.add("description");
+        }
+        if (request.privateDetails() != null) {
+            item.setPrivateDetails(blankToNull(request.privateDetails()));
+            changed.add("private details");
+        }
+        if (request.dueDate() != null) {
+            changeDueDate(item, request.dueDate());
+            changed.add("due date");
+        }
+        if (request.photoPublic() != null) {
+            try {
+                item.setPhotoPublic(request.photoPublic());
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException(e.getMessage());
+            }
+            changed.add("photo visibility");
+        }
+        if (changed.isEmpty()) {
+            throw new BadRequestException(
+                    "Nothing to change: send description, privateDetails, dueDate or photoPublic.");
+        }
+        items.flush();
+        events.publishEvent(new ItemUpdated(TenantContext.get(), currentUser.id(), item.getId(), item.getName(),
+                String.join(", ", changed)));
+        return toResponse(item);
+    }
+
+    /**
+     * Lesson 8: staff close an item. RETURNED from the box; DISPOSED or DONATED only once overdue.
+     * The rules live in {@link Item#close}; here we turn a broken rule into a 409 answer.
+     */
+    @Transactional
+    public ItemResponse changeStatus(UUID id, ChangeItemStatusRequest request) {
+        Item item = findAtVersion(id, request.version());
+        if (!request.status().isFinal()) {
+            throw new BadRequestException("Staff can only set RETURNED, DISPOSED or DONATED. "
+                    + "The app sets the other statuses by itself.");
+        }
+        // Lesson 12: an item someone is claiming must go through the claim (approve, then pickup).
+        if (claims.existsByInstitutionIdAndItemIdAndStatusIn(TenantContext.get(), id,
+                Set.of(ClaimStatus.SUBMITTED, ClaimStatus.APPROVED))) {
+            throw new ConflictException("This item has open claims. Decide them first, "
+                    + "or hand it over with the pickup code.");
+        }
+        ItemStatus before = item.getStatus();
+        try {
+            item.close(request.status(), Instant.now(clock), blankToNull(request.note()));
+        } catch (IllegalStateException e) {
+            throw new ConflictException(e.getMessage());
+        }
+        items.flush();
+        events.publishEvent(new ItemStatusChanged(TenantContext.get(), currentUser.id(), item.getId(),
+                item.getName(), before, item.getStatus()));
+        return toResponse(item);
+    }
+
+    /**
+     * Lesson 9: the photo is already in storage under {@code newKey}; now point the item at it.
+     * Called by {@link PhotoService}, which did the slow upload <b>before</b> this transaction began.
+     */
+    @Transactional
+    public ItemResponse attachPhoto(UUID id, String newKey) {
+        Item item = findOrThrow(id);
+        String oldKey = item.replacePhoto(newKey);
+        items.flush();
+        events.publishEvent(new ItemPhotoChanged(TenantContext.get(), currentUser.id(), item.getId(),
+                item.getName(), "added a photo to", oldKey));
+        return toResponse(item);
+    }
+
+    /** Lesson 9: takes the photo off the item. The file is deleted once this is saved. */
+    @Transactional
+    public ItemResponse removePhoto(UUID id) {
+        Item item = findOrThrow(id);
+        String oldKey = item.removePhoto();
+        if (oldKey == null) {
+            throw new NotFoundException("This item has no photo");
+        }
+        items.flush();
+        events.publishEvent(new ItemPhotoChanged(TenantContext.get(), currentUser.id(), item.getId(),
+                item.getName(), "removed the photo of", oldKey));
+        return toResponse(item);
+    }
+
+    /** Fails with 404 if the item isn't in the caller's institution. */
+    @Transactional(readOnly = true)
+    public void checkExists(UUID id) {
+        findOrThrow(id);
+    }
+
+    private ItemResponse toResponse(Item item) {
+        return ItemResponse.from(item, today(), photoLinks.linkFor(item));
+    }
+
+    private void changeDueDate(Item item, LocalDate newDueDate) {
+        try {
+            item.changeDueDate(newDueDate, today(), Instant.now(clock));
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException(e.getMessage());
+        } catch (IllegalStateException e) {
+            throw new ConflictException(e.getMessage());
+        }
+    }
+
+    /** Finds the item and checks nobody changed it since the caller looked (lesson 3's version check). */
+    private Item findAtVersion(UUID id, long expectedVersion) {
         Item item = findOrThrow(id);
         if (item.getVersion() != expectedVersion) {
             throw new ConflictException("This item was changed by someone else. Reload it and try again.");
         }
-        if (item.getStatus() == ItemStatus.CLAIMED) {
-            throw new ConflictException("This item has already been claimed.");
-        }
-        item.markClaimed();
-        // No save() needed: inside a transaction, JPA notices the change and writes it at the end.
-        // We flush now so the new version number is in the answer we send back.
-        items.flush();
-        events.publishEvent(new ItemClaimed(TenantContext.get(), currentUser.id(), item.getId(), item.getName()));
-        return ItemResponse.from(item, today());
+        return item;
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.strip();
     }
 
     private Item findOrThrow(UUID id) {

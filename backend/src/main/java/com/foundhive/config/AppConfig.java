@@ -4,11 +4,14 @@ import java.time.Clock;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * Beans that the whole application shares.
  */
 @Configuration
+// Lesson 8: lets methods marked @Scheduled run by themselves on a timetable.
+@EnableScheduling
 public class AppConfig {
 
     /**

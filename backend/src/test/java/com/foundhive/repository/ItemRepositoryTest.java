@@ -57,8 +57,10 @@ class ItemRepositoryTest {
     @BeforeTransaction
     void createInstitution() {
         institutionId = UUID.randomUUID();
-        jdbc.update("INSERT INTO institutions (id, version, name, slug, created_at) VALUES (?, 0, ?, ?, now())",
-                institutionId, "Test box", "test-" + institutionId);
+        // Lesson 10 added public_code, which can't be empty, so this plain SQL must fill it in too.
+        jdbc.update("INSERT INTO institutions (id, version, name, slug, public_code, created_at) "
+                        + "VALUES (?, 0, ?, ?, ?, now())",
+                institutionId, "Test box", "test-" + institutionId, institutionId.toString().substring(0, 12));
         TenantContext.set(institutionId);
     }
 

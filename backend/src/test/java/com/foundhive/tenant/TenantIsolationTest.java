@@ -2,13 +2,14 @@ package com.foundhive.tenant;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.foundhive.TestcontainersConfiguration;
 import com.foundhive.support.RecordingEmailSender;
-import com.foundhive.support.TestAccounts;
 import com.foundhive.support.TestAccounts.Account;
+import com.foundhive.support.TestAccounts;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -62,8 +63,8 @@ class TenantIsolationTest {
         // 404, not 403: the gym is not even told that this item exists.
         mvc.perform(get(gym.base() + "/items/" + laptopId).header("Authorization", gym.bearer()))
                 .andExpect(status().isNotFound());
-        mvc.perform(post(gym.base() + "/items/" + laptopId + "/claim").header("Authorization", gym.bearer())
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\": 0}"))
+        mvc.perform(put(gym.base() + "/items/" + laptopId + "/status").header("Authorization", gym.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\": \"RETURNED\", \"version\": 0}"))
                 .andExpect(status().isNotFound());
 
         mvc.perform(get(library.base() + "/items/" + laptopId).header("Authorization", library.bearer()))

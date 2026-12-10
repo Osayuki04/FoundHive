@@ -19,6 +19,7 @@ import org.springframework.validation.annotation.Validated;
  * @param refreshTokenLifetime      how long a refresh token works (30 days)
  * @param emailLinkLifetime         how long a "confirm your email" link works (24 hours)
  * @param invitationLifetime        how long a staff invitation works (7 days)
+ * @param loginCodeLifetime         lesson 11: how long an emailed login code works (10 minutes)
  */
 @Validated
 @ConfigurationProperties(prefix = "foundhive.security")
@@ -29,5 +30,6 @@ public record SecurityProperties(
         @NotNull Duration accessTokenLifetime,
         @NotNull Duration refreshTokenLifetime,
         @NotNull Duration emailLinkLifetime,
-        @NotNull Duration invitationLifetime) {
+        @NotNull Duration invitationLifetime,
+        @NotNull Duration loginCodeLifetime) {
 }
