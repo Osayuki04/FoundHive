@@ -1,0 +1,36 @@
+# Lesson 20: Caddy is the front door. It gets https certificates from Let's Encrypt by itself,
+# renews them, and passes visitors on to the app.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Photos are at most 5 MB (lesson 9); refuse anything much bigger before it reaches Java.
+	request_body {
+		max_size 7MB
+	}
+
+	# Health and metrics are on port 8081 and never forwarded, but refuse the path anyway.
+	respond /actuator* 404
+
+	reverse_proxy {
+		# The two copies of the app. Visitors take turns between them.
+		to app1:8080 app2:8080
+		lb_policy round_robin
+		# Only send visitors to a copy that says it's ready (Spring's readiness check, port 8081).
+		health_uri /actuator/health/readiness
+		health_port 8081
+		health_interval 10s
+		# Give each request a name tag (lesson 19's RequestIdFilter keeps it).
+		header_up X-Request-Id {http.request.uuid}
+	}
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+}
+
+# Pre-signed photo links (lesson 9) point here.
+{$PHOTOS_DOMAIN} {
+	reverse_proxy seaweedfs:8333
+}

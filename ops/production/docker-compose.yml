@@ -1,0 +1,90 @@
+name: foundhive-prod
+
+# Lesson 20: everything FoundHive needs on ONE server (a VPS from Hetzner, DigitalOcean, OVH...).
+#
+#   Internet --443--> Caddy --8080--> app1, app2 --> PostgreSQL, Redis, SeaweedFS
+#
+# On the server:
+#   cp .env.example .env        then fill it in
+#   docker compose up -d
+#
+# Only Caddy has "ports": nothing else can be reached from the internet.
+
+# The settings both copies of the app share (YAML calls this an "anchor": &app names it).
+x-app: &app
+  image: ghcr.io/${GITHUB_OWNER}/foundhive-backend:${APP_VERSION:-latest}
+  restart: unless-stopped
+  env_file: .env
+  environment:
+    SPRING_PROFILES_ACTIVE: prod
+    DB_HOST: postgres
+    REDIS_URL: redis://redis:6379
+    STORAGE_ENDPOINT: http://seaweedfs:8333
+    STORAGE_PUBLIC_ENDPOINT: https://${PHOTOS_DOMAIN}
+    PUBLIC_URL: https://${DOMAIN}
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_started
+    seaweedfs:
+      condition: service_started
+
+services:
+  caddy:
+    image: caddy:2.10
+    restart: unless-stopped
+    ports:
+      - "80:80"     # only to send people on to https, and for the certificate check
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+      PHOTOS_DOMAIN: ${PHOTOS_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data        # the https certificates: keep them, or Let's Encrypt may rate-limit you
+    depends_on:
+      - app1
+      - app2
+
+  # Two copies of the app, app1 and app2: one can restart while the other answers. They're the same
+  # settings, written once at the top ("x-app") and reused with <<: *app.
+  app1:
+    <<: *app
+  app2:
+    <<: *app
+
+  postgres:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8.2-alpine
+    restart: unless-stopped
+
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.54
+    restart: unless-stopped
+    command: server -s3 -dir=/data -master.telemetry=false
+    environment:
+      AWS_ACCESS_KEY_ID: ${STORAGE_ACCESS_KEY}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET_KEY}
+    volumes:
+      - photo-data:/data
+
+volumes:
+  caddy-data:
+  postgres-data:
+  photo-data:

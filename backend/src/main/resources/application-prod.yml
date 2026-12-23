@@ -1,0 +1,42 @@
+# Lesson 20: settings for the real server. Start the app with SPRING_PROFILES_ACTIVE=prod.
+# Every secret comes from environment variables (the server's .env file), never from this file.
+
+spring:
+  mail:
+    # A real email service (Brevo, Postmark, Amazon SES...). They give you these four values.
+    host: ${MAIL_HOST}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME}
+    password: ${MAIL_PASSWORD}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.starttls.required: true
+
+foundhive:
+  email:
+    from: ${MAIL_FROM}
+  storage:
+    # The bucket exists already on a real server (made once, by hand or by the provider).
+    create-bucket: ${STORAGE_CREATE_BUCKET:false}
+
+server:
+  # Caddy is in front of the app. It tells us the visitor's real address in X-Forwarded-For, and
+  # that the visit was https. "native" means Tomcat reads those headers, but ONLY when they come from
+  # a private address (like Caddy inside Docker's network). Anyone else's X-Forwarded-For is ignored,
+  # so nobody can fake their IP to dodge the rate limits (lesson 13).
+  forward-headers-strategy: native
+  shutdown: graceful   # finish the requests in progress before stopping (during an update)
+
+management:
+  server:
+    # Health and metrics on their own port. Caddy only forwards 8080, so the internet never sees 8081.
+    port: 8081
+
+logging:
+  structured:
+    format:
+      # One JSON object per log line: easy for a log service to search ("all lines with requestId X").
+      console: ecs
+  level:
+    root: INFO
