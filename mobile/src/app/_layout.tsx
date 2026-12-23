@@ -15,24 +15,32 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
+import { BricolageGrotesque_700Bold, BricolageGrotesque_800ExtraBold } from '@expo-google-fonts/bricolage-grotesque';
 import { Loading } from '@/components/ui';
 import { loadSession, useSession } from '@/auth/session';
 import { loadStore, useOnboarded } from '@/lib/store';
 import { NotificationTaps } from '@/notifications/NotificationTaps';
 import { registerForPush } from '@/notifications/push';
-import { fonts, useColours } from '@/theme';
+import { fonts, loadAppearance, useColours } from '@/theme';
 
 export default function RootLayout() {
   const c = useColours();
-  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  const [fontsLoaded, fontError] = useFonts({
+    Inter_400Regular,
+    Inter_500Medium,
+    Inter_600SemiBold,
+    Inter_700Bold,
+    BricolageGrotesque_700Bold,
+    BricolageGrotesque_800ExtraBold,
+  });
   const [ready, setReady] = useState(false);
   const session = useSession();
   const onboarded = useOnboarded();
   const signedInAs = session ? `${session.kind}:${session.email}` : null;
 
-  // Once, when the app opens: read the saved sign-in and settings from SecureStore.
+  // Once, when the app opens: read the saved sign-in, settings and light/dark choice from SecureStore.
   useEffect(() => {
-    Promise.all([loadSession(), loadStore()]).finally(() => setReady(true));
+    Promise.all([loadSession(), loadStore(), loadAppearance()]).finally(() => setReady(true));
   }, []);
 
   // Lesson 18: whenever someone signs in, make sure the server knows this phone's address.
@@ -51,28 +59,30 @@ export default function RootLayout() {
       {Platform.OS !== 'web' ? <NotificationTaps /> : null}
       <Stack
         screenOptions={{
-          headerTintColor: c.primary,
+          headerTintColor: c.text,
           headerStyle: { backgroundColor: c.background },
           headerTitleStyle: { fontFamily: fonts.semibold, color: c.text },
-          headerLargeTitleStyle: { fontFamily: fonts.bold, color: c.text },
+          headerLargeTitleStyle: { fontFamily: fonts.display, color: c.text },
+          animation: 'default',
           headerShadowVisible: false,
           headerBackTitle: 'Back',
           contentStyle: { backgroundColor: c.background },
         }}
       >
         <Stack.Protected guard={!onboarded}>
-          <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+          <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false, animation: 'fade' }} />
         </Stack.Protected>
         <Stack.Protected guard={onboarded}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false, title: 'Home' }} />
           <Stack.Screen name="enter-code" options={{ presentation: 'modal', title: 'Enter a box code' }} />
-          <Stack.Screen name="sign-in" options={{ presentation: 'modal', title: 'Sign in' }} />
-          <Stack.Screen name="box/[code]/index" options={{ title: 'Lost property' }} />
-          <Stack.Screen name="box/[code]/item/[id]" options={{ title: 'Item' }} />
-          <Stack.Screen name="box/[code]/claim/[itemId]" options={{ title: 'This is mine' }} />
-          <Stack.Screen name="box/[code]/report" options={{ title: 'Report something lost' }} />
-          <Stack.Screen name="staff/sign-in" options={{ presentation: 'modal', title: 'Staff sign in' }} />
-          <Stack.Screen name="staff/index" options={{ title: 'Staff desk' }} />
+          <Stack.Screen name="sign-in" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="sign-up" options={{ presentation: 'modal', headerShown: false }} />
+          <Stack.Screen name="box/[code]/index" options={{ headerShown: false }} />
+          <Stack.Screen name="box/[code]/item/[id]" options={{ headerShown: false }} />
+          <Stack.Screen name="box/[code]/claim/[itemId]" options={{ title: 'Claim this item' }} />
+          <Stack.Screen name="box/[code]/report" options={{ headerShown: false, title: 'Report something lost' }} />
+          <Stack.Screen name="staff/sign-in" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="staff/index" options={{ headerShown: false }} />
           <Stack.Screen name="staff/add-item" options={{ title: 'Add a found item' }} />
           <Stack.Screen name="staff/item/[id]" options={{ title: 'Item' }} />
           <Stack.Screen name="staff/claims/index" options={{ title: 'Claims' }} />

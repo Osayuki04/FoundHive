@@ -2,6 +2,7 @@
 // Screens ask for an icon by what it means ("search"), and this file picks the right picture.
 
 import { SymbolView } from 'expo-symbols';
+import { Platform } from 'react-native';
 import type { ComponentProps } from 'react';
 
 type SymbolName = ComponentProps<typeof SymbolView>['name'];
@@ -38,6 +39,20 @@ const icons = {
   error: { ios: 'exclamationmark.triangle.fill', android: 'error' },
   eye: { ios: 'eye', android: 'visibility' },
   eyeOff: { ios: 'eye.slash', android: 'visibility_off' },
+  back: { ios: 'chevron.left', android: 'arrow_back' },
+  share: { ios: 'square.and.arrow.up', android: 'share' },
+  sparkle: { ios: 'sparkles', android: 'auto_awesome' },
+  ticket: { ios: 'ticket.fill', android: 'confirmation_number' },
+  shield: { ios: 'checkmark.shield.fill', android: 'verified_user' },
+  idCard: { ios: 'person.text.rectangle.fill', android: 'badge' },
+  tag: { ios: 'tag.fill', android: 'sell' },
+  bolt: { ios: 'bolt.fill', android: 'bolt' },
+  qr: { ios: 'qrcode', android: 'qr_code_2' },
+  filter: { ios: 'slider.horizontal.3', android: 'tune' },
+  settings: { ios: 'gearshape', android: 'settings' },
+  person: { ios: 'person', android: 'person' },
+  heart: { ios: 'heart', android: 'favorite_border' },
+  moon: { ios: 'moon.fill', android: 'dark_mode' },
   // Item categories
   ELECTRONICS: { ios: 'iphone', android: 'devices' },
   CLOTHING: { ios: 'tshirt.fill', android: 'checkroom' },
@@ -53,16 +68,20 @@ export type IconName = keyof typeof icons;
 
 type Props = { name: IconName; size?: number; color: string };
 
+const hidden = { accessibilityElementsHidden: true, importantForAccessibility: 'no' } as const;
+
 /** Decorative by default: screen readers skip it, so put the meaning in a label next to it. */
 export function Icon({ name, size = 22, color }: Props) {
-  const { ios, android } = icons[name];
+  // Item categories arrive from the server as "Keys" or "KEYS", so match either, and never crash on a
+  // name we don't know: show the generic box instead.
+  const { ios, android } = icons[name] ?? icons[String(name).toUpperCase() as IconName] ?? icons.OTHER;
   return (
     <SymbolView
       name={{ ios, android, web: android } as SymbolName}
       size={size}
       tintColor={color}
-      accessibilityElementsHidden
-      importantForAccessibility="no"
+      // On web SymbolView hands these straight to the DOM, which warns about them.
+      {...(Platform.OS === 'web' ? { 'aria-hidden': true } : hidden)}
     />
   );
 }
