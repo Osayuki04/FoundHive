@@ -1,9 +1,7 @@
 # Run the backend against the hosted Supabase database instead of the local Docker one:
 #   ./mvnw spring-boot:run -Dspring-boot.run.profiles=supabase
-# The values come from C:\FoundHive\.env.supabase, which is git-ignored.
+# The values come from C:\FoundHive\.env.supabase (git-ignored), which application.yml reads.
 spring:
-  config:
-    import: optional:file:../.env.supabase[.properties]
   datasource:
     url: jdbc:postgresql://${SUPABASE_DB_HOST}:${SUPABASE_DB_PORT:5432}/${SUPABASE_DB_NAME:postgres}?sslmode=require
     username: ${SUPABASE_DB_USER}

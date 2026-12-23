@@ -22,10 +22,13 @@ foundhive:
 
 server:
   # Caddy is in front of the app. It tells us the visitor's real address in X-Forwarded-For, and
-  # that the visit was https. "native" means Tomcat reads those headers, but ONLY when they come from
+  # that the visit was https. "web-server" means Tomcat reads those headers, but ONLY when they come from
   # a private address (like Caddy inside Docker's network). Anyone else's X-Forwarded-For is ignored,
   # so nobody can fake their IP to dodge the rate limits (lesson 13).
-  forward-headers-strategy: native
+  request:
+    header:
+      forwarded:
+        strategy: web-server   # Tomcat reads them itself (was server.forward-headers-strategy: native)
   shutdown: graceful   # finish the requests in progress before stopping (during an update)
 
 management:

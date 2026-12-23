@@ -5,6 +5,7 @@ import com.foundhive.dto.LoginRequest;
 import com.foundhive.dto.MeResponse;
 import com.foundhive.dto.MessageResponse;
 import com.foundhive.dto.RefreshRequest;
+import com.foundhive.dto.SupabaseSignInRequest;
 import com.foundhive.dto.TokenResponse;
 import com.foundhive.security.CurrentUser;
 import com.foundhive.service.AuthService;
@@ -53,6 +54,12 @@ public class AuthController {
     @PostMapping("/login")
     public TokenResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request.email(), request.password());
+    }
+
+    /** Signing in with Google or Microsoft, through Supabase. */
+    @PostMapping("/supabase")
+    public TokenResponse supabase(@Valid @RequestBody SupabaseSignInRequest request) {
+        return authService.signInWithSupabase(request.accessToken(), request.as());
     }
 
     @PostMapping("/refresh")

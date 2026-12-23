@@ -22,6 +22,8 @@ import com.foundhive.repository.RefreshTokenRepository;
 import com.foundhive.repository.UserRepository;
 import com.foundhive.security.AccessTokenIssuer;
 import com.foundhive.security.SecureTokens;
+import com.foundhive.security.SupabaseAuth;
+import com.foundhive.dto.SupabaseSignInRequest;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -46,13 +48,14 @@ public class AuthService {
     private final PublicBoxProperties publicBox;
     private final ClaimantRepository claimants;
     private final RateLimiter rateLimiter;
+    private final SupabaseAuth supabase;
     /** A real hash of a random password, used to keep "no such email" as slow as "wrong password". */
     private final String dummyHash;
 
     public AuthService(UserRepository users, InstitutionRepository institutions, RefreshTokenRepository refreshTokens,
             PasswordEncoder passwordEncoder, AccessTokenIssuer accessTokens, ApplicationEventPublisher events,
             SecurityProperties properties, Clock clock, PublicBoxProperties publicBox, ClaimantRepository claimants,
-            RateLimiter rateLimiter) {
+            RateLimiter rateLimiter, SupabaseAuth supabase) {
         this.users = users;
         this.institutions = institutions;
         this.refreshTokens = refreshTokens;
@@ -64,6 +67,7 @@ public class AuthService {
         this.publicBox = publicBox;
         this.claimants = claimants;
         this.rateLimiter = rateLimiter;
+        this.supabase = supabase;
         this.dummyHash = passwordEncoder.encode(SecureTokens.newToken());
     }
 
@@ -91,6 +95,32 @@ public class AuthService {
             // Safe to say: only someone who knows the password gets this far.
             throw new ForbiddenException("Confirm your email first. Open the link we sent, or ask for a new one.");
         }
+        events.publishEvent(new LoggedIn(user.getInstitutionId(), user.getId()));
+        return issueTokens(user, UUID.randomUUID());
+    }
+
+    /**
+     * Signing in with Google or Microsoft. The app does the sign-in at Supabase and sends us the token it got;
+     * we ask Supabase whose confirmed email it proves, then hand out our own tokens, exactly as a password or
+     * email-code login would. From here on, refresh and logout work the same as for every other login.
+     *
+     * <p>Staff: only an existing, active staff account with that email. Signing in never creates staff
+     * accounts, because those belong to an institution (sign up, or be invited). The provider has proved the
+     * email, so an unconfirmed account counts as confirmed from now on.
+     *
+     * <p>Members of the public: their account is made the first time, like the emailed-code login.
+     */
+    @Transactional
+    public TokenResponse signInWithSupabase(String supabaseToken, SupabaseSignInRequest.As as) {
+        String email = supabase.verify(supabaseToken).email();
+        if (as == SupabaseSignInRequest.As.CLAIMANT) {
+            Claimant claimant = claimants.findByEmail(email).orElseGet(() -> claimants.save(new Claimant(email)));
+            return issueClaimantTokens(claimant, UUID.randomUUID());
+        }
+        AppUser user = users.findByEmail(email).filter(AppUser::isActive)
+                .orElseThrow(() -> new UnauthorizedException("There's no FoundHive staff account for " + email
+                        + ". Ask your institution's owner to invite you, or sign up first."));
+        user.markEmailVerified(Instant.now(clock));
         events.publishEvent(new LoggedIn(user.getInstitutionId(), user.getId()));
         return issueTokens(user, UUID.randomUUID());
     }
