@@ -1,6 +1,6 @@
 // Lesson 15: draw a component without a phone and check what a person would see.
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { ItemCard } from '@/components/ItemCard';
+import { ItemCard, ItemTile } from '@/components/ItemCard';
 
 const umbrella = {
   name: 'Black umbrella',
@@ -23,4 +23,11 @@ it('can be tapped', async () => {
   await render(<ItemCard item={umbrella} onPress={onPress} />);
   await fireEvent.press(screen.getByText('Black umbrella'));
   expect(onPress).toHaveBeenCalled();
+});
+
+// The server sends item categories as "Keys", not "KEYS". The box grid once crashed on that.
+it('draws a tile whatever case the category arrives in', async () => {
+  const keys = { ...umbrella, name: 'Car keys', category: 'Keys' as unknown as 'KEYS' };
+  await render(<ItemTile item={keys} onPress={() => {}} />);
+  expect(screen.getByText('Car keys')).toBeTruthy();
 });
