@@ -1,29 +1,56 @@
 'use client';
 
-import { ArrowRight, Check, LoaderCircle } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, LoaderCircle } from 'lucide-react';
 import { useActionState, useEffect, useRef, useState } from 'react';
 import { joinWaitlist, type WaitlistState } from '@/app/actions';
 import { INSTITUTION_KINDS } from '@/lib/sample';
 import { PREFILL_EVENT } from './EmailStart';
 
 const start: WaitlistState = { status: 'idle' };
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/**
+ * The waitlist in three tiny steps instead of one long form: your email, then your name and place,
+ * then one tap on what sort of place it is, which sends it. The server action gets the same four
+ * fields as before and checks them all again.
+ */
 export function WaitlistForm() {
   const [state, action, pending] = useActionState(joinWaitlist, start);
+  const [step, setStep] = useState(0);
   const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [place, setPlace] = useState('');
+  const [hint, setHint] = useState<string | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const emailField = useRef<HTMLInputElement>(null);
   const nameField = useRef<HTMLInputElement>(null);
   const errors = state.fieldErrors ?? {};
 
-  // The hero's email box hands its email to this form.
+  // The hero's email box hands its email over and skips to step two.
   useEffect(() => {
     function prefill(event: Event) {
       const given = (event as CustomEvent<string>).detail;
       if (given) setEmail(given);
-      window.setTimeout(() => nameField.current?.focus({ preventScroll: true }), 450);
+      if (given && EMAIL.test(given)) {
+        setStep(1);
+        window.setTimeout(() => nameField.current?.focus({ preventScroll: true }), 450);
+      } else {
+        window.setTimeout(() => emailField.current?.focus({ preventScroll: true }), 450);
+      }
     }
     window.addEventListener(PREFILL_EVENT, prefill);
     return () => window.removeEventListener(PREFILL_EVENT, prefill);
   }, []);
+
+  // When the server sends an answer back, go to the first step with a problem. What was typed stays.
+  const [answered, setAnswered] = useState(state);
+  if (state !== answered) {
+    setAnswered(state);
+    if (state.status === 'error') {
+      const fe = state.fieldErrors ?? {};
+      setStep(fe.email ? 0 : fe.name || fe.institutionName ? 1 : 2);
+    }
+  }
 
   if (state.status === 'joined' && state.joinedAs) {
     const first = state.joinedAs.name.split(' ')[0];
@@ -40,95 +67,127 @@ export function WaitlistForm() {
     );
   }
 
-  const value = (field: keyof NonNullable<WaitlistState['values']>) => state.values?.[field] ?? '';
+  function next(event: React.MouseEvent | React.FormEvent) {
+    event.preventDefault();
+    if (step === 0) {
+      if (!EMAIL.test(email.trim())) {
+        setHint('That doesn’t look like an email address.');
+        return;
+      }
+      setHint(null);
+      setStep(1);
+      window.setTimeout(() => nameField.current?.focus(), 50);
+    } else if (step === 1) {
+      if (!name.trim() || !place.trim()) {
+        setHint(!name.trim() ? 'Tell us your name.' : 'Tell us where you work.');
+        return;
+      }
+      setHint(null);
+      setStep(2);
+    }
+  }
+
+  const shownError = hint ?? (step === 0 ? errors.email : step === 1 ? errors.name ?? errors.institutionName : errors.institutionKind);
 
   return (
-    <form action={action} className="waitlist-form" noValidate>
-      <div className="field">
-        <label htmlFor="wl-name">Your name</label>
-        <input
-          ref={nameField}
-          id="wl-name"
-          name="name"
-          autoComplete="name"
-          defaultValue={value('name')}
-          aria-invalid={Boolean(errors.name)}
-          aria-describedby={errors.name ? 'wl-name-error' : undefined}
-          placeholder="Sam Okafor"
-        />
-        {errors.name ? <p id="wl-name-error" className="field__error">{errors.name}</p> : null}
-      </div>
+    <form ref={form} action={action} className="wl" noValidate onSubmit={step < 2 ? next : undefined}>
+      {/* What the server action reads. The boxes people type in below have no names of their own. */}
+      <input type="hidden" name="email" value={email} />
+      <input type="hidden" name="name" value={name} />
+      <input type="hidden" name="institutionName" value={place} />
 
-      <div className="field">
-        <label htmlFor="wl-email">Work email</label>
-        <input
-          id="wl-email"
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          aria-invalid={Boolean(errors.email)}
-          aria-describedby={errors.email ? 'wl-email-error' : undefined}
-          placeholder="sam@northgate.ac.uk"
-        />
-        {errors.email ? <p id="wl-email-error" className="field__error">{errors.email}</p> : null}
-      </div>
+      <ol className="wl__dots" aria-label={`Step ${step + 1} of 3`}>
+        {[0, 1, 2].map((i) => (
+          <li key={i} className={i <= step ? 'is-on' : undefined} />
+        ))}
+      </ol>
 
-      <div className="field field--wide">
-        <label htmlFor="wl-place">Where do you look after lost property?</label>
-        <input
-          id="wl-place"
-          name="institutionName"
-          autoComplete="organization"
-          defaultValue={value('institutionName')}
-          aria-invalid={Boolean(errors.institutionName)}
-          aria-describedby={errors.institutionName ? 'wl-place-error' : undefined}
-          placeholder="Northgate University Library"
-        />
-        {errors.institutionName ? <p id="wl-place-error" className="field__error">{errors.institutionName}</p> : null}
-      </div>
-
-      <fieldset className="field field--wide kinds" aria-describedby={errors.institutionKind ? 'wl-kind-error' : undefined}>
-        <legend>What sort of place is it?</legend>
-        <div className="kinds__list">
-          {INSTITUTION_KINDS.map((kind) => (
-            <label key={kind.value} className="kind">
-              <input type="radio" name="institutionKind" value={kind.value} defaultChecked={value('institutionKind') === kind.value} />
-              <span>{kind.label}</span>
-            </label>
-          ))}
+      {step === 0 ? (
+        <div className="wl__row">
+          <label htmlFor="wl-email" className="visually-hidden">
+            Work email
+          </label>
+          <input
+            ref={emailField}
+            id="wl-email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            placeholder="Your work email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            aria-invalid={Boolean(shownError)}
+          />
+          <button type="submit" className="button button--dark">
+            Join the waitlist
+            <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
+          </button>
         </div>
-        {errors.institutionKind ? <p id="wl-kind-error" className="field__error">{errors.institutionKind}</p> : null}
-      </fieldset>
+      ) : null}
+
+      {step === 1 ? (
+        <div className="wl__row wl__row--two">
+          <label htmlFor="wl-name" className="visually-hidden">
+            Your name
+          </label>
+          <input ref={nameField} id="wl-name" autoComplete="name" placeholder="Your name" value={name} onChange={(e) => setName(e.target.value)} />
+          <label htmlFor="wl-place" className="visually-hidden">
+            Where you work
+          </label>
+          <input
+            id="wl-place"
+            autoComplete="organization"
+            placeholder="Where you work"
+            value={place}
+            onChange={(e) => setPlace(e.target.value)}
+          />
+          <button type="submit" className="button button--dark" aria-label="Next">
+            <ArrowRight size={18} strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </div>
+      ) : null}
+
+      {step === 2 ? (
+        <fieldset className="wl__kinds" disabled={pending}>
+          <legend className="wl__legend">What sort of place?</legend>
+          <div className="wl__chips">
+            {INSTITUTION_KINDS.map((kind) => (
+              <label key={kind.value} className="wl__chip">
+                <input type="radio" name="institutionKind" value={kind.value} onChange={() => form.current?.requestSubmit()} />
+                <span>{kind.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
 
       <div className="honeypot" aria-hidden="true">
         <label htmlFor="wl-website">Leave this empty</label>
         <input id="wl-website" name="website" tabIndex={-1} autoComplete="off" />
       </div>
 
-      <div className="waitlist-form__send field--wide">
-        <button type="submit" className="button button--dark button--large" disabled={pending}>
-          {pending ? (
-            <>
-              <LoaderCircle className="spin" size={20} strokeWidth={2.4} aria-hidden="true" />
-              Adding you…
-            </>
-          ) : (
-            <>
-              Join the waitlist
-              <ArrowRight size={20} strokeWidth={2.4} aria-hidden="true" />
-            </>
-          )}
-        </button>
-        <p className="waitlist-form__small">We only use your email to tell you when your place is ready.</p>
+      <div className="wl__foot">
+        {step > 0 && !pending ? (
+          <button type="button" className="wl__back" onClick={() => { setHint(null); setStep(step - 1); }}>
+            <ArrowLeft size={15} strokeWidth={2.4} aria-hidden="true" />
+            Back
+          </button>
+        ) : null}
+        {pending ? (
+          <span className="wl__sending">
+            <LoaderCircle className="spin" size={16} strokeWidth={2.4} aria-hidden="true" />
+            Adding you…
+          </span>
+        ) : shownError ? (
+          <span className="wl__error" role="alert">
+            {shownError}
+          </span>
+        ) : state.message ? (
+          <span className="wl__error" role="alert">
+            {state.message}
+          </span>
+        ) : null}
       </div>
-      {state.message ? (
-        <p className="form-error field--wide" role="alert">
-          {state.message}
-        </p>
-      ) : null}
     </form>
   );
 }
