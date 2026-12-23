@@ -1,4 +1,5 @@
-// Lesson 16: everything this person has asked for: claims (with the pickup code) and lost reports.
+// Claims: everything this person has asked for. Claims show where they're up to, and an approved
+// claim opens into a pickup ticket. Lost reports show any possible matches.
 
 import { useCallback, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
@@ -6,36 +7,43 @@ import { router, useFocusEffect } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { ClaimStatus, LostReport, MyClaim, PickupCode } from '@/api/types';
 import { useSession } from '@/auth/session';
+import { Icon } from '@/components/Icon';
+import { Ticket } from '@/components/Ticket';
 import {
-  Body,
   Button,
   Card,
-  Choices,
   EmptyState,
   ErrorText,
-  Heading,
+  FadeIn,
   LargeTitle,
   Pill,
   Screen,
+  Segmented,
   SkeletonList,
+  type Tone,
 } from '@/components/ui';
 import { formatDate, nice } from '@/lib/format';
-import { radius, space, type } from '@/theme';
+import { images } from '@/lib/images';
+import { radius, space, type, useColours } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
 
-type View_ = 'claims' | 'reports';
+type Showing = 'claims' | 'reports';
 
 export default function Activity() {
   const session = useSession();
   if (session?.kind !== 'claimant') {
     return (
-      <Screen grouped topInset>
-        <LargeTitle title="Activity" />
+      <Screen topInset tab>
+        <LargeTitle title="Claims" />
         <EmptyState
-          icon="activity"
+          image={images.flatlay}
           title="Your claims live here"
-          message="Sign in with your email to claim items, report something lost and get a pickup code. No password needed."
-          action={<Button label="Sign in with email" icon="mail" onPress={() => router.push('/sign-in?next=/me')} />}
+          action={
+            <>
+              <Button label="Sign up" onPress={() => router.push('/sign-up?next=/me')} />
+              <Button label="Log in" kind="secondary" onPress={() => router.push('/sign-in?next=/me')} />
+            </>
+          }
         />
       </Screen>
     );
@@ -44,8 +52,7 @@ export default function Activity() {
 }
 
 function SignedIn() {
-  const s = useStyles();
-  const [showing, setShowing] = useState<View_>('claims');
+  const [showing, setShowing] = useState<Showing>('claims');
   const [claims, setClaims] = useState<MyClaim[] | null>(null);
   const [reports, setReports] = useState<LostReport[] | null>(null);
   const [codes, setCodes] = useState<Record<string, PickupCode>>({});
@@ -85,7 +92,7 @@ function SignedIn() {
 
   function withdraw(claim: MyClaim) {
     // A real "are you sure?" box, because it can't be undone.
-    Alert.alert('Withdraw this claim?', `You're saying ${claim.itemName} isn't yours after all.`, [
+    Alert.alert('Withdraw this claim?', `You’re saying ${claim.itemName} isn’t yours after all.`, [
       { text: 'Keep it', style: 'cancel' },
       {
         text: 'Withdraw',
@@ -110,13 +117,13 @@ function SignedIn() {
   const openClaims = claims?.filter((c) => c.status === 'SUBMITTED' || c.status === 'APPROVED').length ?? 0;
 
   return (
-    <Screen grouped topInset>
-      <LargeTitle title="Activity" subtitle={openClaims > 0 ? `${openClaims} open claim${openClaims === 1 ? '' : 's'}` : undefined} />
-      <Choices<View_>
+    <Screen grouped topInset tab>
+      <LargeTitle title="Claims" subtitle={openClaims > 0 ? `${openClaims} open` : undefined} />
+      <Segmented<Showing>
         options={['claims', 'reports']}
         value={showing}
-        onChange={(v) => v && setShowing(v)}
-        label={(v) => (v === 'claims' ? `Claims${claims ? ` (${claims.length})` : ''}` : `Lost reports${reports ? ` (${reports.length})` : ''}`)}
+        onChange={setShowing}
+        label={(v) => (v === 'claims' ? `Claims${claims ? ` · ${claims.length}` : ''}` : `Lost${reports ? ` · ${reports.length}` : ''}`)}
       />
       <ErrorText message={error} />
 
@@ -125,89 +132,133 @@ function SignedIn() {
           <SkeletonList rows={3} />
         ) : claims.length === 0 ? (
           <EmptyState
-            icon="check"
+            image={images.desk}
             title="No claims yet"
-            message="Find your item in a box and tap “This is mine”."
-            action={<Button label="Find a place" icon="search" kind="secondary" onPress={() => router.push('/institutions')} />}
+            action={<Button label="Search" icon="search" kind="secondary" onPress={() => router.push('/institutions')} />}
           />
         ) : (
-          claims.map((claim) => (
-            <Card key={claim.id}>
-              <View style={s.cardTop}>
-                <View style={s.flex}>
-                  <Heading>{claim.itemName}</Heading>
-                  <Text style={s.meta}>
-                    {claim.institutionName} · {formatDate(claim.createdAt)}
-                  </Text>
-                </View>
-                <Pill text={nice(claim.status)} tone={toneFor(claim.status)} />
-              </View>
-              {claim.status === 'APPROVED' && claim.pickupBy ? (
-                <Body>Collect it by {formatDate(claim.pickupBy)}. Bring photo ID.</Body>
-              ) : null}
-              {claim.status === 'SUBMITTED' ? <Body muted>The desk is checking your description.</Body> : null}
-              {claim.decisionReason ? <Body muted>{claim.decisionReason}</Body> : null}
-              {codes[claim.id] ? (
-                <View style={s.codeBox} accessible accessibilityLabel={`Pickup code ${codes[claim.id].code.split('').join(' ')}`}>
-                  <Text style={s.codeLabel}>SHOW THIS AT THE DESK</Text>
-                  <Text style={s.code} selectable>
-                    {codes[claim.id].code}
-                  </Text>
-                </View>
-              ) : null}
-              {claim.status === 'APPROVED' && !codes[claim.id] ? (
-                <Button label="Show my pickup code" icon="handover" onPress={() => showPickupCode(claim)} />
-              ) : null}
-              {claim.status === 'SUBMITTED' || claim.status === 'APPROVED' ? (
-                <Button label="Withdraw claim" kind="plain" onPress={() => withdraw(claim)} />
-              ) : null}
-            </Card>
+          claims.map((claim, i) => (
+            <FadeIn key={claim.id} index={i}>
+              <ClaimCard claim={claim} code={codes[claim.id]} onShowCode={() => showPickupCode(claim)} onWithdraw={() => withdraw(claim)} />
+            </FadeIn>
           ))
         )
       ) : reports === null ? (
         <SkeletonList rows={3} />
       ) : reports.length === 0 ? (
-        <EmptyState
-          icon="bell"
-          title="No lost reports"
-          message="Report something lost in a box, and we'll tell you if it's handed in."
-        />
+        <EmptyState image={images.shelf} title="No lost reports" />
       ) : (
-        reports.map((report) => (
-          <Card key={report.id}>
-            <View style={s.cardTop}>
-              <View style={s.flex}>
-                <Heading>{nice(report.category)}</Heading>
-                <Text style={s.meta}>Lost {formatDate(report.dateLost)}</Text>
-              </View>
-              <Pill text={nice(report.status)} tone={report.status === 'OPEN' ? 'brand' : 'muted'} />
-            </View>
-            <Body>{report.description}</Body>
-            {report.possibleMatches.length > 0 ? (
-              <Pill text={`${report.possibleMatches.length} possible match${report.possibleMatches.length === 1 ? '' : 'es'}`} tone="highlight" />
-            ) : null}
-            {report.status === 'OPEN' ? (
-              <Button label="I found it, close this" kind="plain" onPress={() => closeReport(report)} />
-            ) : null}
-          </Card>
+        reports.map((report, i) => (
+          <FadeIn key={report.id} index={i}>
+            <ReportCard report={report} onClose={() => closeReport(report)} />
+          </FadeIn>
         ))
       )}
     </Screen>
   );
 }
 
-function toneFor(status: ClaimStatus) {
-  if (status === 'APPROVED' || status === 'COLLECTED') return 'good' as const;
-  if (status === 'REJECTED' || status === 'EXPIRED') return 'danger' as const;
-  if (status === 'SUBMITTED') return 'brand' as const;
-  return 'muted' as const;
+function ClaimCard({ claim, code, onShowCode, onWithdraw }: { claim: MyClaim; code?: PickupCode; onShowCode: () => void; onWithdraw: () => void }) {
+  const s = useStyles();
+  const open = claim.status === 'SUBMITTED' || claim.status === 'APPROVED';
+
+  if (code) {
+    return (
+      <View style={s.ticketWrap}>
+        <Ticket itemName={claim.itemName} place={claim.institutionName} code={code.code} collectBy={formatDate(code.pickupBy ?? claim.pickupBy)} />
+        <Button label="Withdraw" kind="plain" onPress={onWithdraw} />
+      </View>
+    );
+  }
+
+  return (
+    <Card style={claim.status === 'APPROVED' ? s.approved : undefined}>
+      <View style={s.cardTop}>
+        <View style={s.flex}>
+          <Text style={s.name}>{claim.itemName}</Text>
+          <Text style={s.meta}>
+            {claim.institutionName} · {formatDate(claim.createdAt)}
+          </Text>
+        </View>
+        <Pill text={claimLabel(claim.status)} tone={toneFor(claim.status)} />
+      </View>
+      {claim.status === 'SUBMITTED' || claim.status === 'APPROVED' || claim.status === 'COLLECTED' ? <Tracker status={claim.status} /> : null}
+      {claim.status === 'APPROVED' && claim.pickupBy ? (
+        <Text style={s.line}>Collect by {formatDate(claim.pickupBy)}</Text>
+      ) : null}
+      {claim.decisionReason ? <Text style={s.reason}>“{claim.decisionReason}”</Text> : null}
+      {claim.status === 'APPROVED' ? <Button label="Pickup code" kind="highlight" icon="ticket" onPress={onShowCode} /> : null}
+      {open ? <Button label="Withdraw" kind="plain" onPress={onWithdraw} /> : null}
+    </Card>
+  );
+}
+
+/** Sent → Approved → Collected, with the current step filled in. */
+function Tracker({ status }: { status: ClaimStatus }) {
+  const s = useStyles();
+  const c = useColours();
+  const steps = ['Sent', 'Approved', 'Collected'];
+  const at = status === 'SUBMITTED' ? 0 : status === 'APPROVED' ? 1 : 2;
+  return (
+    <View style={s.tracker} accessible accessibilityLabel={`Step ${at + 1} of 3: ${steps[at]}`}>
+      {steps.map((step, i) => (
+        <View key={step} style={s.trackStep}>
+          <View style={[s.trackBar, i <= at && { backgroundColor: i === at && status === 'APPROVED' ? c.highlight : c.selected }]} />
+          <Text style={[s.trackText, i <= at && s.trackTextOn]}>{step}</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function ReportCard({ report, onClose }: { report: LostReport; onClose: () => void }) {
+  const s = useStyles();
+  const c = useColours();
+  const matches = report.possibleMatches.length;
+  return (
+    <Card>
+      <View style={s.cardTop}>
+        <View style={s.reportIcon}>
+          <Icon name={report.category} size={18} color={c.selected} />
+        </View>
+        <View style={s.flex}>
+          <Text style={s.name}>{nice(report.category)}</Text>
+          <Text style={s.meta}>Lost {formatDate(report.dateLost)}</Text>
+        </View>
+        <Pill text={report.status === 'OPEN' ? 'Watching' : 'Closed'} tone={report.status === 'OPEN' ? 'brand' : 'muted'} />
+      </View>
+      <Text style={s.line}>{report.description}</Text>
+      {matches > 0 ? <Pill text={`${matches} possible match${matches === 1 ? '' : 'es'}`} tone="highlight" /> : null}
+      {report.status === 'OPEN' ? <Button label="Found it" kind="plain" onPress={onClose} /> : null}
+    </Card>
+  );
+}
+
+function claimLabel(status: ClaimStatus) {
+  return status === 'SUBMITTED' ? 'Checking' : nice(status);
+}
+
+function toneFor(status: ClaimStatus): Tone {
+  if (status === 'APPROVED') return 'highlight';
+  if (status === 'COLLECTED') return 'good';
+  if (status === 'REJECTED' || status === 'EXPIRED') return 'danger';
+  if (status === 'SUBMITTED') return 'brand';
+  return 'muted';
 }
 
 const useStyles = makeStyles((c) => ({
   flex: { flex: 1 },
+  approved: { borderColor: c.highlight, borderWidth: 1.5 },
+  ticketWrap: { gap: space.xs },
   cardTop: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  name: { ...type.title3, color: c.text },
   meta: { ...type.footnote, color: c.textSecondary, marginTop: 2 },
-  codeBox: { alignItems: 'center', gap: space.xs, padding: space.lg, borderRadius: radius.sm, backgroundColor: c.accentSoft },
-  codeLabel: { ...type.caption, color: c.textSecondary },
-  code: { ...type.largeTitle, color: c.text, fontVariant: ['tabular-nums'] },
+  line: { ...type.subhead, color: c.textSecondary },
+  reason: { ...type.subhead, color: c.text, fontStyle: 'italic' },
+  tracker: { flexDirection: 'row', gap: space.xs, marginVertical: space.xs },
+  trackStep: { flex: 1, gap: 6 },
+  trackBar: { height: 4, borderRadius: 2, backgroundColor: c.border },
+  trackText: { ...type.caption, color: c.textTertiary },
+  trackTextOn: { color: c.text, fontFamily: type.headline.fontFamily },
+  reportIcon: { width: 36, height: 36, borderRadius: radius.full, backgroundColor: c.accentSoft, alignItems: 'center', justifyContent: 'center' },
 }));

@@ -1,16 +1,20 @@
-// Lesson 17: someone hands something in. Staff type what it is, take a photo, done.
-// Two requests, like the API in lesson 9: first the item, then its photo.
+// Someone hands something in. Staff take a photo, say what it is, done. Two requests, like the API:
+// first the item, then its photo.
 
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import { CATEGORIES, type Category, type StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { Button, Caption, Choices, ErrorText, Field, Heading, Screen } from '@/components/ui';
+import { Icon } from '@/components/Icon';
+import { Button, Caption, Choices, ErrorText, Eyebrow, Field, PressableScale, Screen } from '@/components/ui';
 import { nice, today } from '@/lib/format';
+import { brand, radius, space, type, useColours } from '@/theme';
+import { makeStyles } from '@/theme/makeStyles';
 
 export default function AddItemScreen() {
   return (
@@ -21,6 +25,8 @@ export default function AddItemScreen() {
 }
 
 function AddItem() {
+  const s = useStyles();
+  const c = useColours();
   const session = useSession();
   const slug = session?.kind === 'staff' ? session.slug : '';
   const [category, setCategory] = useState<Category | null>(null);
@@ -43,7 +49,7 @@ function AddItem() {
       setError('FoundHive needs permission to add a photo.');
       return;
     }
-    // quality 0.7 and a crop keep the upload well under the server's 5 MB limit (lesson 9).
+    // quality 0.7 and a crop keep the upload well under the server's 5 MB limit.
     const options: ImagePicker.ImagePickerOptions = { mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [4, 3] };
     const result = fromCamera ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);
     if (!result.canceled) {
@@ -69,7 +75,7 @@ function AddItem() {
         },
       });
       if (photo) {
-        // A photo travels as "multipart/form-data", like an HTML <input type="file"> form in PHP.
+        // A photo travels as "multipart/form-data", like an HTML <input type="file"> form.
         const form = new FormData();
         form.append('photo', { uri: photo.uri, name: 'photo.jpg', type: photo.mimeType ?? 'image/jpeg' } as unknown as Blob);
         await api(`/api/v1/institutions/${slug}/items/${item.id}/photo`, { method: 'POST', body: form });
@@ -86,42 +92,81 @@ function AddItem() {
   }
 
   return (
-    <Screen grouped>
-      <Heading>What kind of thing is it?</Heading>
-      <Choices options={CATEGORIES} value={category} onChange={setCategory} label={nice} />
-      {fieldErrors.category ? <Caption>{fieldErrors.category}</Caption> : null}
-      <Field label="What is it?" value={name} onChangeText={setName} placeholder="Black umbrella" error={fieldErrors.name} />
-      <Field label="Description (the public see this)" value={description} onChangeText={setDescription} multiline error={fieldErrors.description} />
-      <Field
-        label="Private details (only staff see this)"
-        value={privateDetails}
-        onChangeText={setPrivateDetails}
-        multiline
-        placeholder="What's inside, marks, serial number..."
-        error={fieldErrors.privateDetails}
-      />
-      <Field label="Building" value={building} onChangeText={setBuilding} error={fieldErrors.building} />
-      <Field label="Room" value={room} onChangeText={setRoom} error={fieldErrors.room} />
-      <Field label="Date found" hint="Year-month-day, like 2026-12-01" value={dateFound} onChangeText={setDateFound} error={fieldErrors.dateFound} />
+    <Screen footer={<Button label="Save item" icon="check" onPress={save} busy={busy} />}>
+      {photo ? (
+        <View>
+          <Image source={{ uri: photo.uri }} style={s.photo} contentFit="cover" accessibilityLabel="The photo you took" />
+          <View style={s.photoActions}>
+            <Button label="Retake" icon="camera" kind="soft" compact onPress={() => takePhoto(true)} />
+            <Button label="Library" icon="photo" kind="soft" compact onPress={() => takePhoto(false)} />
+          </View>
+        </View>
+      ) : (
+        <View style={s.slots}>
+          <PressableScale accessibilityLabel="Take a photo" onPress={() => takePhoto(true)} style={[s.slot, s.slotMain]}>
+            <Icon name="camera" size={28} color={brand.onCyan} />
+            <Text style={s.slotMainText}>Take a photo</Text>
+          </PressableScale>
+          <PressableScale accessibilityLabel="Choose from library" onPress={() => takePhoto(false)} style={s.slot}>
+            <Icon name="photo" size={24} color={c.selected} />
+            <Text style={s.slotText}>Library</Text>
+          </PressableScale>
+        </View>
+      )}
 
-      {photo ? <Image source={{ uri: photo.uri }} style={styles.photo} /> : null}
-      <View style={styles.row}>
-        <View style={styles.half}>
-          <Button label="Take photo" icon="camera" kind="secondary" onPress={() => takePhoto(true)} />
-        </View>
-        <View style={styles.half}>
-          <Button label="Library" icon="photo" kind="secondary" onPress={() => takePhoto(false)} />
-        </View>
+      <View style={s.group}>
+        <Eyebrow>What is it</Eyebrow>
+        <Choices options={CATEGORIES} value={category} onChange={setCategory} label={nice} icon={(cat) => cat} />
+        {fieldErrors.category ? <Caption danger>{fieldErrors.category}</Caption> : null}
+        <Field label="Name" value={name} onChangeText={setName} placeholder="Black umbrella" error={fieldErrors.name} />
+        <Field label="Description" hint="The public see this." optional value={description} onChangeText={setDescription} multiline error={fieldErrors.description} />
       </View>
 
+      <View style={s.private}>
+        <View style={s.privateHead}>
+          <Icon name="lock" size={16} color={c.selected} />
+          <Text style={s.privateTitle}>Only staff see this</Text>
+        </View>
+        <Field
+          label="Private details"
+          hint="Compare these with what claimants say."
+          value={privateDetails}
+          onChangeText={setPrivateDetails}
+          multiline
+          placeholder="What’s inside, marks, serial number…"
+          error={fieldErrors.privateDetails}
+        />
+      </View>
+
+      <View style={s.group}>
+        <Eyebrow>Where and when</Eyebrow>
+        <View style={s.pair}>
+          <View style={s.flex}>
+            <Field label="Building" value={building} onChangeText={setBuilding} error={fieldErrors.building} />
+          </View>
+          <View style={s.flex}>
+            <Field label="Room" value={room} onChangeText={setRoom} error={fieldErrors.room} />
+          </View>
+        </View>
+        <Field label="Date found" hint="Year-month-day, like 2026-12-01" value={dateFound} onChangeText={setDateFound} error={fieldErrors.dateFound} />
+      </View>
       <ErrorText message={error} />
-      <Button label="Save item" icon="check" onPress={save} busy={busy} />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 21 },
-  row: { flexDirection: 'row', gap: 12 },
-  half: { flex: 1 },
-});
+const useStyles = makeStyles((c) => ({
+  flex: { flex: 1 },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.tile },
+  photoActions: { position: 'absolute', right: space.md, bottom: space.md, flexDirection: 'row', gap: space.sm },
+  slots: { flexDirection: 'row', gap: space.md, height: 150 },
+  slot: { flex: 1, borderRadius: radius.tile, backgroundColor: c.field, alignItems: 'center', justifyContent: 'center', gap: space.sm },
+  slotMain: { flex: 2, backgroundColor: brand.cyan },
+  slotMainText: { ...type.headline, color: brand.onCyan },
+  slotText: { ...type.subhead, fontFamily: type.headline.fontFamily, color: c.text },
+  group: { gap: space.lg },
+  private: { gap: space.md, padding: space.lg, borderRadius: radius.tile, borderWidth: 1.5, borderColor: c.selected, borderStyle: 'dashed' },
+  privateHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  privateTitle: { ...type.headline, color: c.selected },
+  pair: { flexDirection: 'row', gap: space.md },
+}));
