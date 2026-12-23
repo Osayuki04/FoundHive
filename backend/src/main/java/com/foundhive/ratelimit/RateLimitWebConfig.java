@@ -21,7 +21,7 @@ public class RateLimitWebConfig implements WebMvcConfigurer {
 
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
-        limit(registry, "login", "POST", "/api/v1/auth/login", "/api/v1/public/login");
+        limit(registry, "login", "POST", "/api/v1/auth/login", "/api/v1/public/login", "/api/v1/auth/supabase");
         limit(registry, "signup", "POST", "/api/v1/signup", "/api/v1/invitations/accept");
         limit(registry, "email-code", "POST", "/api/v1/public/login-code", "/api/v1/auth/resend-verification");
         limit(registry, "refresh", "POST", "/api/v1/auth/refresh");

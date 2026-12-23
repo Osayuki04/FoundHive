@@ -1,9 +1,16 @@
 spring:
+  web:
+    error:
+      # Never show Java stack traces in error replies (this was server.error.include-stacktrace).
+      include-stacktrace: never
   application:
     name: foundhive
   config:
     # Read the settings from C:\FoundHive\.env (the same file Docker uses).
-    import: optional:file:../.env[.properties]
+    # .env.supabase holds the Supabase project's address and keys (Google and Microsoft sign-in).
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:../.env.supabase[.properties]
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:foundhive}
     username: ${POSTGRES_USER:foundhive}
@@ -30,6 +37,10 @@ foundhive:
     from: FoundHive <no-reply@foundhive.local>
     # The start of the links we put in emails.
     link-base-url: ${PUBLIC_URL:http://localhost:8080}
+  supabase:
+    # Empty means Google and Microsoft sign-in is switched off.
+    url: ${SUPABASE_URL:}
+    publishable-key: ${SUPABASE_PUBLISHABLE_KEY:}
   security:
     # The secret key that signs login tokens. It comes from .env and must be at least 32 characters.
     jwt-secret: ${FOUNDHIVE_JWT_SECRET:}
@@ -83,8 +94,6 @@ foundhive:
 
 server:
   port: 8080
-  error:
-    include-stacktrace: never
 
 management:
   endpoints:
