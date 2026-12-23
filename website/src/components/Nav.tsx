@@ -1,10 +1,9 @@
 import { Menu } from 'lucide-react';
 import { Logo } from './Logo';
+import { ThemeToggle } from './ThemeToggle';
 
 const links = [
   { href: '#how', label: 'How it works' },
-  { href: '#features', label: 'Features' },
-  { href: '#visitors', label: 'For visitors' },
   { href: '#faq', label: 'Questions' },
 ];
 
@@ -22,6 +21,7 @@ export function Nav() {
             </li>
           ))}
         </ul>
+        <ThemeToggle />
         <a href="#waitlist" className="button button--dark button--small">
           Join the waitlist
         </a>
@@ -35,6 +35,9 @@ export function Nav() {
                 <a href={link.href}>{link.label}</a>
               </li>
             ))}
+            <li className="nav__more-join">
+              <a href="#waitlist">Join the waitlist</a>
+            </li>
           </ul>
         </details>
       </nav>
