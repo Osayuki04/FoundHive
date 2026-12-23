@@ -1,13 +1,16 @@
 // Find: every institution that uses FoundHive, A to Z. Type to search by name, scroll to load more.
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, RefreshControl, View } from 'react-native';
+import { FlatList, RefreshControl, Text, View } from 'react-native';
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError } from '@/api/client';
 import type { Page, PublicInstitution } from '@/api/types';
-import { Button, EmptyState, ErrorText, LargeTitle, Row, SearchBar, Section, SkeletonList } from '@/components/ui';
-import { radius, space, useColours } from '@/theme';
+import { Icon } from '@/components/Icon';
+import { Button, EmptyState, ErrorText, Eyebrow, FadeIn, LargeTitle, PressableScale, SearchBar, SkeletonList } from '@/components/ui';
+import { images, placePhoto } from '@/lib/images';
+import { radius, space, useTabBarSpace, type, useColours } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
 
 const PAGE_SIZE = 20;
@@ -16,10 +19,12 @@ export default function Institutions() {
   const s = useStyles();
   const c = useColours();
   const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   const [words, setWords] = useState('');
   const [items, setItems] = useState<PublicInstitution[]>([]);
   const [page, setPage] = useState(0);
   const [lastPage, setLastPage] = useState(true);
+  const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Only the newest search may fill the list, even if an older one answers later.
@@ -36,6 +41,7 @@ export default function Institutions() {
       if (ticket !== latest.current) return;
       setItems((before) => (pageNumber === 0 ? result.content : [...before, ...result.content]));
       setPage(pageNumber);
+      setTotal(result.totalElements);
       setLastPage(pageNumber + 1 >= result.totalPages);
     } catch (e) {
       if (ticket === latest.current) setError(e instanceof ApiError ? e.message : 'Something went wrong.');
@@ -53,7 +59,7 @@ export default function Institutions() {
   return (
     <FlatList
       style={s.list}
-      contentContainerStyle={[s.inside, { paddingTop: insets.top + space.sm }]}
+      contentContainerStyle={[s.inside, { paddingTop: insets.top + space.md, paddingBottom: tabSpace }]}
       data={items}
       keyExtractor={(item) => item.publicCode}
       keyboardDismissMode="on-drag"
@@ -61,49 +67,64 @@ export default function Institutions() {
       refreshControl={<RefreshControl refreshing={loading && page === 0 && items.length > 0} onRefresh={() => load(words, 0)} tintColor={c.accent} />}
       onEndReached={() => !loading && !lastPage && load(words, page + 1)}
       onEndReachedThreshold={0.5}
+      ItemSeparatorComponent={() => <View style={s.gap} />}
       ListHeaderComponent={
         <View style={s.header}>
-          <LargeTitle title="Find" subtitle="Places that use FoundHive" />
-          <SearchBar value={words} onChangeText={setWords} placeholder="Search by name" />
-          <Section>
-            <Row icon="keyboard" title="I have a box code" subtitle="Type the code under the QR code" onPress={() => router.push('/enter-code')} />
-          </Section>
+          <LargeTitle title="Search" />
+          <SearchBar value={words} onChangeText={setWords} placeholder="Library, gym, hotel…" />
           <ErrorText message={error} />
+          {total !== null && items.length > 0 ? (
+            <Eyebrow>{words.trim() ? `${total} match${total === 1 ? '' : 'es'}` : `${total} place${total === 1 ? '' : 's'}`}</Eyebrow>
+          ) : null}
           {loading && items.length === 0 ? <SkeletonList rows={5} /> : null}
         </View>
       }
       renderItem={({ item, index }) => (
-        <View style={[s.rowWrap, index === 0 && s.first, index === items.length - 1 && s.last]}>
-          {index > 0 ? <View style={s.separator} /> : null}
-          <Row
-            icon="building"
-            title={item.name}
-            subtitle={item.itemsInTheBox === 1 ? '1 item waiting' : `${item.itemsInTheBox} items waiting`}
+        <FadeIn index={index % PAGE_SIZE}>
+          <PressableScale
+            accessibilityLabel={`${item.name}. ${item.itemsInTheBox} items waiting`}
             onPress={() => router.push(`/box/${item.publicCode}`)}
-          />
-        </View>
+            scaleTo={0.985}
+            style={s.place}
+          >
+            <Image source={placePhoto(item.name)} style={s.placePhoto} contentFit="cover" accessible={false} />
+            <View style={s.flex}>
+              <Text style={s.placeName} numberOfLines={2}>
+                {item.name}
+              </Text>
+              <Text style={s.placeCount}>
+                <Text style={s.placeNumber}>{item.itemsInTheBox}</Text> {item.itemsInTheBox === 1 ? 'item' : 'items'}
+              </Text>
+            </View>
+            <Icon name="chevron" size={13} color={c.textTertiary} />
+          </PressableScale>
+        </FadeIn>
       )}
       ListEmptyComponent={
         loading ? undefined : (
           <EmptyState
-            icon="building"
+            image={images.poster}
             title={words ? 'No matches' : 'No places yet'}
-            message={words ? `Nothing called "${words.trim()}". Try part of the name, or scan the poster.` : 'When places sign up, they appear here.'}
-            action={<Button label="Scan a QR code" icon="scan" kind="secondary" onPress={() => router.push('/scan')} />}
+            message={words ? 'Try part of the name.' : undefined}
+            action={<Button label="Scan the poster" icon="scan" kind="secondary" onPress={() => router.push('/scan')} />}
           />
         )
       }
-      ListFooterComponent={loading && items.length > 0 ? <SkeletonList rows={2} /> : undefined}
+      ListFooterComponent={loading && items.length > 0 ? <View style={s.more}><SkeletonList rows={2} /></View> : undefined}
     />
   );
 }
 
 const useStyles = makeStyles((c) => ({
-  list: { flex: 1, backgroundColor: c.grouped },
-  inside: { paddingHorizontal: space.lg, paddingBottom: space.xxl * 2 },
-  header: { gap: space.md, marginBottom: space.md },
-  rowWrap: { backgroundColor: c.card, borderLeftWidth: 1, borderRightWidth: 1, borderColor: c.border },
-  first: { borderTopWidth: 1, borderTopLeftRadius: radius.md, borderTopRightRadius: radius.md, overflow: 'hidden' },
-  last: { borderBottomWidth: 1, borderBottomLeftRadius: radius.md, borderBottomRightRadius: radius.md, overflow: 'hidden' },
-  separator: { height: 1, backgroundColor: c.border, marginLeft: space.lg },
+  flex: { flex: 1 },
+  list: { flex: 1, backgroundColor: c.background },
+  inside: { paddingHorizontal: space.lg },
+  header: { gap: space.lg, marginBottom: space.md },
+  gap: { height: space.sm },
+  more: { marginTop: space.lg },
+  place: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.xs },
+  placePhoto: { width: 72, height: 72, borderRadius: radius.card, backgroundColor: c.field },
+  placeName: { ...type.headline, color: c.text },
+  placeCount: { ...type.subhead, color: c.textSecondary, marginTop: 2 },
+  placeNumber: { fontFamily: type.headline.fontFamily, color: c.selected, fontVariant: ['tabular-nums'] },
 }));

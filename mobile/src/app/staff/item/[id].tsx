@@ -1,14 +1,18 @@
-// Lesson 17: one item, as staff see it: the private notebook, the room, and what can happen next.
+// One item, as staff see it: the private notebook, the room, and what can happen next.
 
 import { useCallback, useState } from 'react';
-import { Alert, Image, StyleSheet } from 'react-native';
+import { Alert, Switch, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import type { ItemStatus, StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
-import { Body, Button, Card, ErrorText, Field, Heading, Loading, Pill, Row, Screen, Section, Title } from '@/components/ui';
+import { Icon, type IconName } from '@/components/Icon';
+import { ItemPhoto } from '@/components/ItemCard';
+import { Button, ErrorText, FadeIn, Field, Loading, Pill, Screen } from '@/components/ui';
 import { formatDate, nice } from '@/lib/format';
+import { radius, space, type, useColours } from '@/theme';
+import { makeStyles } from '@/theme/makeStyles';
 
 export default function StaffItemScreen() {
   return (
@@ -19,6 +23,8 @@ export default function StaffItemScreen() {
 }
 
 function StaffItemDetail() {
+  const s = useStyles();
+  const c = useColours();
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
   const base = `/api/v1/institutions/${session?.kind === 'staff' ? session.slug : ''}/items/${id}`;
@@ -37,8 +43,8 @@ function StaffItemDetail() {
     setBusy(true);
     setError(null);
     try {
-      // `version` is lesson 8's "are you looking at the latest copy?" check. If someone else changed
-      // the item a moment ago, the server answers 409 and we show its message.
+      // `version` is the "are you looking at the latest copy?" check. If someone else changed the
+      // item a moment ago, the server answers 409 and we show its message.
       setItem(await api<StaffItem>(base + path, { method: path ? 'PUT' : 'PATCH', body: { version: item?.version, ...body } }));
       setNote('');
     } catch (e) {
@@ -69,50 +75,101 @@ function StaffItemDetail() {
   }
   const open = item.status === 'HELD' || item.status === 'OVERDUE' || item.status === 'CLAIMED';
   return (
-    <Screen grouped>
-      {item.photoUrl ? <Image source={{ uri: item.photoUrl }} style={styles.photo} /> : null}
-      <Title>{item.name}</Title>
-      <Pill text={nice(item.status)} tone={item.overdue ? 'danger' : 'brand'} />
-      {item.description ? <Body>{item.description}</Body> : null}
-      <Section>
-        <Row icon={item.category} title="Category" value={nice(item.category)} />
-        <Row icon="calendar" title="Found" value={formatDate(item.dateFound)} />
-        <Row icon="history" title="Keep until" value={formatDate(item.dueDate)} />
-        <Row icon="location" title="Where" value={[item.building, item.room].filter(Boolean).join(', ') || 'Not written down'} />
-      </Section>
-      <Card>
-        <Heading>Private details</Heading>
-        <Body muted>Never shown to the public. Compare them with what claimants say.</Body>
-        <Body>{item.privateDetails || 'None written down.'}</Body>
-      </Card>
-      {item.statusNote ? <Body muted>Note: {item.statusNote}</Body> : null}
+    <Screen
+      footer={
+        open ? (
+          <>
+            <Button label="Given back to the owner" icon="check" busy={busy} onPress={() => confirmClose('RETURNED', 'Given back to the owner?')} />
+            {item.status === 'OVERDUE' ? (
+              <View style={s.pair}>
+                <Button label="Donated" kind="secondary" busy={busy} onPress={() => confirmClose('DONATED', 'Mark as donated?')} style={s.flex} />
+                <Button label="Thrown away" kind="danger" busy={busy} onPress={() => confirmClose('DISPOSED', 'Mark as thrown away?')} style={s.flex} />
+              </View>
+            ) : null}
+          </>
+        ) : undefined
+      }
+    >
+      <ItemPhoto item={item} size={56} style={s.photo} />
+      <FadeIn style={s.head}>
+        <Pill text={item.overdue ? 'Overdue' : nice(item.status)} tone={item.overdue ? 'danger' : item.status === 'CLAIMED' ? 'highlight' : 'brand'} />
+        <Text style={s.title} accessibilityRole="header">
+          {item.name}
+        </Text>
+        {item.description ? <Text style={s.description}>{item.description}</Text> : null}
+      </FadeIn>
+
+      <FadeIn index={1} style={s.facts}>
+        <Fact icon={item.category} label="Category" value={nice(item.category)} />
+        <Fact icon="calendar" label="Found" value={formatDate(item.dateFound)} />
+        <Fact icon="history" label="Keep until" value={formatDate(item.dueDate)} danger={item.overdue} />
+        <Fact icon="location" label="Where" value={[item.building, item.room].filter(Boolean).join(', ') || 'Not written down'} />
+      </FadeIn>
+
+      <FadeIn index={2} style={s.private}>
+        <View style={s.privateHead}>
+          <Icon name="lock" size={16} color={c.selected} />
+          <Text style={s.privateTitle}>Private details</Text>
+        </View>
+        <Text style={s.privateText}>{item.privateDetails || 'None written down.'}</Text>
+        <Text style={s.privateHint}>Never shown to the public. Compare them with what claimants say.</Text>
+      </FadeIn>
 
       {item.photoUrl ? (
-        <Button
-          label={item.photoPublic ? 'Hide the photo from the public' : 'Show the photo to the public'}
-          kind="secondary"
-          busy={busy}
-          onPress={() => change({ photoPublic: !item.photoPublic })}
-        />
+        <View style={s.toggle}>
+          <View style={s.flex}>
+            <Text style={s.toggleTitle}>Show the photo to the public</Text>
+            <Text style={s.toggleBody}>{item.photoPublic ? 'Visitors can see it in the box.' : 'Only staff can see it.'}</Text>
+          </View>
+          <Switch
+            value={item.photoPublic}
+            disabled={busy}
+            onValueChange={() => change({ photoPublic: !item.photoPublic })}
+            trackColor={{ true: c.selected, false: c.border }}
+            accessibilityLabel="Show the photo to the public"
+          />
+        </View>
       ) : null}
 
-      {open ? (
-        <>
-          <Field label="Note (optional)" value={note} onChangeText={setNote} placeholder="Given back to its owner at the desk" />
-          <Button label="Given back to the owner" icon="check" busy={busy} onPress={() => confirmClose('RETURNED', 'Given back to the owner?')} />
-          {item.status === 'OVERDUE' ? (
-            <>
-              <Button label="Donated" kind="secondary" busy={busy} onPress={() => confirmClose('DONATED', 'Mark as donated?')} />
-              <Button label="Thrown away" kind="danger" busy={busy} onPress={() => confirmClose('DISPOSED', 'Mark as thrown away?')} />
-            </>
-          ) : null}
-        </>
-      ) : null}
+      {item.statusNote ? <Text style={s.statusNote}>Note: {item.statusNote}</Text> : null}
+      {open ? <Field label="Note" optional value={note} onChangeText={setNote} placeholder="Given back to its owner at the desk" /> : null}
       <ErrorText message={error} />
     </Screen>
   );
 }
 
-const styles = StyleSheet.create({
-  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: 21 },
-});
+function Fact({ icon, label, value, danger }: { icon: IconName; label: string; value: string; danger?: boolean }) {
+  const s = useStyles();
+  const c = useColours();
+  return (
+    <View style={s.fact} accessible accessibilityLabel={`${label}: ${value}`}>
+      <Icon name={icon} size={16} color={danger ? c.danger : c.selected} />
+      <Text style={s.factLabel}>{label}</Text>
+      <Text style={[s.factValue, danger && { color: c.danger }]} numberOfLines={2}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+const useStyles = makeStyles((c) => ({
+  flex: { flex: 1 },
+  pair: { flexDirection: 'row', gap: space.sm },
+  photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.tile },
+  head: { gap: space.sm },
+  title: { ...type.title1, color: c.text },
+  description: { ...type.body, color: c.textSecondary },
+  facts: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  fact: { width: '48.5%', padding: space.md, gap: 2, borderRadius: radius.card, backgroundColor: c.field },
+  factLabel: { ...type.footnote, color: c.textSecondary, marginTop: space.xs },
+  factValue: { ...type.headline, fontSize: 15, color: c.text },
+  private: { gap: space.sm, padding: space.lg, borderRadius: radius.tile, borderWidth: 1.5, borderColor: c.selected, borderStyle: 'dashed' },
+  privateHead: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  privateTitle: { ...type.headline, color: c.selected },
+  privateText: { ...type.body, color: c.text },
+  privateHint: { ...type.footnote, color: c.textSecondary },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.md, borderWidth: 1, borderColor: c.border },
+  toggleTitle: { ...type.headline, fontSize: 15, color: c.text },
+  toggleBody: { ...type.footnote, color: c.textSecondary },
+  statusNote: { ...type.subhead, color: c.textSecondary },
+}));

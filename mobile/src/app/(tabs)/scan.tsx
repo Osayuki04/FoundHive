@@ -1,19 +1,24 @@
-// Lesson 15: point the camera at a poster. expo-camera reads QR codes by itself.
+// Point the camera at a poster. expo-camera reads QR codes by itself.
 // The camera only runs while this tab is on screen, to save battery and free the camera.
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { router, useFocusEffect } from 'expo-router';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button, EmptyState, ErrorText, Loading, Screen } from '@/components/ui';
 import { boxCodeFrom } from '@/lib/boxCode';
-import { radius, space, type } from '@/theme';
+import { images } from '@/lib/images';
+import { brand, radius, space, type, useTabBarSpace } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
+
+const FRAME = 252;
 
 export default function Scan() {
   const s = useStyles();
   const insets = useSafeAreaInsets();
+  const tabSpace = useTabBarSpace();
   // Phones ask "Allow FoundHive to use the camera?" once. `permission` is the answer so far.
   const [permission, requestPermission] = useCameraPermissions();
   const [focused, setFocused] = useState(false);
@@ -34,16 +39,16 @@ export default function Scan() {
   }
   if (!permission.granted) {
     return (
-      <Screen grouped topInset>
+      <Screen topInset tab>
         <EmptyState
-          icon="camera"
-          title="Scan the poster's QR code"
-          message="FoundHive uses the camera only to read the code. Nothing is recorded or saved."
+          image={images.poster}
+          title="Scan the poster"
+          message="Camera only reads the code."
           action={
-            <View style={s.actions}>
-              <Button label="Allow the camera" icon="camera" onPress={requestPermission} />
-              <Button label="Type the code instead" kind="secondary" onPress={() => router.push('/enter-code')} />
-            </View>
+            <>
+              <Button label="Allow camera" icon="camera" onPress={requestPermission} />
+              <Button label="Enter code" kind="secondary" onPress={() => router.push('/enter-code')} />
+            </>
           }
         />
       </Screen>
@@ -63,7 +68,7 @@ export default function Scan() {
             }
             const code = boxCodeFrom(data);
             if (!code) {
-              setError("That QR code isn't a FoundHive poster.");
+              setError('That QR code isn’t a FoundHive poster.');
               return;
             }
             done.current = true;
@@ -74,33 +79,66 @@ export default function Scan() {
       ) : null}
 
       <View style={[s.overlay, { paddingTop: insets.top + space.lg }]} pointerEvents="box-none">
-        <Text style={s.title} accessibilityRole="header">
-          Scan a QR code
-        </Text>
-        <Text style={s.hint}>Point the camera at the code on a FoundHive poster.</Text>
-        <View style={s.frame} accessibilityElementsHidden />
-        <View style={s.bottom}>
+        <View style={s.heading}>
+          <Text style={s.title} accessibilityRole="header">
+            Scan the poster
+          </Text>
+        </View>
+        <Viewfinder />
+        <View style={[s.bottom, { bottom: tabSpace }]}>
           <ErrorText message={error} />
-          <Button label="Enter the code instead" icon="keyboard" kind="secondary" onPress={() => router.push('/enter-code')} />
+          <Button label="Enter code" icon="keyboard" kind="soft" onPress={() => router.push('/enter-code')} />
         </View>
       </View>
     </View>
   );
 }
 
-const useStyles = makeStyles((c) => ({
+/** Four cyan corners and a line that sweeps slowly down, so it's clear the camera is looking. */
+function Viewfinder() {
+  const s = useStyles();
+  const y = useSharedValue(0);
+  useEffect(() => {
+    y.set(
+      withRepeat(
+        withTiming(FRAME - 24, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+        -1,
+        true,
+        undefined,
+        ReduceMotion.System,
+      ),
+    );
+  }, [y]);
+  const line = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }] }));
+  return (
+    <View style={s.frame} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <View style={[s.corner, s.tl]} />
+      <View style={[s.corner, s.tr]} />
+      <View style={[s.corner, s.bl]} />
+      <View style={[s.corner, s.br]} />
+      <Animated.View style={[s.line, line]} />
+    </View>
+  );
+}
+
+const useStyles = makeStyles(() => ({
   full: { flex: 1, backgroundColor: '#000000' },
-  actions: { alignSelf: 'stretch', gap: space.md },
-  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', paddingHorizontal: space.xl, gap: space.sm },
-  title: { ...type.title2, color: '#FFFFFF' },
-  hint: { ...type.subhead, color: '#FFFFFF', textAlign: 'center', opacity: 0.9 },
-  frame: {
-    width: 248,
-    height: 248,
-    marginTop: space.xxl,
-    borderRadius: radius.md,
-    borderWidth: 4,
-    borderColor: c.accent,
+  overlay: { ...StyleSheet.absoluteFill, alignItems: 'center', paddingHorizontal: space.xl },
+  heading: {
+    alignItems: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.lg,
+    paddingVertical: space.md,
+    borderRadius: radius.tile,
+    backgroundColor: 'rgba(8, 9, 12, 0.55)',
   },
-  bottom: { position: 'absolute', left: space.lg, right: space.lg, bottom: space.xl, gap: space.md },
+  title: { ...type.title2, color: '#FFFFFF' },
+  frame: { width: FRAME, height: FRAME, marginTop: space.xxxl },
+  corner: { position: 'absolute', width: 44, height: 44, borderColor: brand.cyan },
+  tl: { top: 0, left: 0, borderTopWidth: 5, borderLeftWidth: 5, borderTopLeftRadius: radius.tile },
+  tr: { top: 0, right: 0, borderTopWidth: 5, borderRightWidth: 5, borderTopRightRadius: radius.tile },
+  bl: { bottom: 0, left: 0, borderBottomWidth: 5, borderLeftWidth: 5, borderBottomLeftRadius: radius.tile },
+  br: { bottom: 0, right: 0, borderBottomWidth: 5, borderRightWidth: 5, borderBottomRightRadius: radius.tile },
+  line: { position: 'absolute', left: 16, right: 16, top: 12, height: 2, borderRadius: 1, backgroundColor: brand.cyan, opacity: 0.85 },
+  bottom: { position: 'absolute', left: space.lg, right: space.lg, gap: space.md },
 }));
