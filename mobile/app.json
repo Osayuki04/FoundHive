@@ -45,7 +45,9 @@
           "color": "#1F6FEB"
         }
       ],
-      "expo-font"
+      "expo-font",
+      "expo-web-browser",
+      "expo-image"
     ],
     "experiments": {
       "typedRoutes": false

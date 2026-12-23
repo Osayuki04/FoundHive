@@ -5,11 +5,14 @@
 // read them. Never use AsyncStorage for tokens: that's a plain file.
 
 import { useSyncExternalStore } from 'react';
-import * as SecureStore from 'expo-secure-store';
+import * as SecureStore from '@/lib/storage';
+
+/** Who they are, for the profile: the name and photo Google or Microsoft shared, or the name typed at sign-up. */
+type Profile = { name?: string | null; photo?: string | null };
 
 export type Session =
-  | { kind: 'claimant'; email: string; accessToken: string; refreshToken: string }
-  | { kind: 'staff'; email: string; slug: string; institutionName: string; accessToken: string; refreshToken: string };
+  | ({ kind: 'claimant'; email: string; accessToken: string; refreshToken: string } & Profile)
+  | ({ kind: 'staff'; email: string; slug: string; institutionName: string; accessToken: string; refreshToken: string } & Profile);
 
 const KEY = 'foundhive.session';
 
@@ -25,9 +28,9 @@ export function getSession(): Session | null {
 export async function setSession(session: Session | null): Promise<void> {
   current = session;
   if (session) {
-    await SecureStore.setItemAsync(KEY, JSON.stringify(session));
+    await SecureStore.setItem(KEY, JSON.stringify(session));
   } else {
-    await SecureStore.deleteItemAsync(KEY);
+    await SecureStore.deleteItem(KEY);
   }
   listeners.forEach((listener) => listener());
 }
@@ -35,7 +38,7 @@ export async function setSession(session: Session | null): Promise<void> {
 /** Called once when the app starts: read what we saved last time. */
 export async function loadSession(): Promise<Session | null> {
   try {
-    const saved = await SecureStore.getItemAsync(KEY);
+    const saved = await SecureStore.getItem(KEY);
     current = saved ? (JSON.parse(saved) as Session) : null;
   } catch {
     current = null;
