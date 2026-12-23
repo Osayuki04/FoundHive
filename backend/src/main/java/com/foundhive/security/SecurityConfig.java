@@ -42,6 +42,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/invitations/accept").permitAll()
                         // Lesson 10: the public box. Reading only (GET): anyone with the QR code can look.
                         .requestMatchers(HttpMethod.GET, "/api/v1/public/boxes/**", "/api/v1/public/institutions", "/b/*").permitAll()
+                        // Photos kept in the database: the signed link is the permission (DatabasePhotoStorage).
+                        .requestMatchers(HttpMethod.GET, "/api/v1/photos").permitAll()
                         // Lesson 11: members of the public ask for a login code and log in with it.
                         .requestMatchers(HttpMethod.POST, "/api/v1/public/login-code", "/api/v1/public/login",
                                 "/api/v1/public/waitlist")

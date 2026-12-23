@@ -62,6 +62,9 @@ foundhive:
     secret-key: ${STORAGE_SECRET_KEY:}
     create-bucket: ${STORAGE_CREATE_BUCKET:true}
     link-lifetime: 10m
+    # "database": photos are kept in the photo_files table and the API serves them, so a phone only needs
+    # to reach the API. "s3": photos are kept in the storage above and phones load them from there.
+    kind: ${STORAGE_KIND:database}
   claims:
     # Lesson 12: how long an approved claimant has to collect the item, and when we forget their answers.
     pickup-time: 7d
