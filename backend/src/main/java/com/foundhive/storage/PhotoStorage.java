@@ -11,6 +11,9 @@ public interface PhotoStorage {
     /** Saves the bytes under this key (the file's name in storage). */
     void save(String key, byte[] jpeg);
 
+    /** @return the photo's bytes, or null if there is no file under this key */
+    byte[] load(String key);
+
     /** Deletes the file. Deleting a file that isn't there is fine. */
     void delete(String key);
 

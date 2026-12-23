@@ -19,6 +19,7 @@ import org.springframework.validation.annotation.Validated;
  * @param secretKey       the storage password
  * @param createBucket    create the bucket at start-up if it's missing (true on your computer, false in production)
  * @param linkLifetime    how long a photo link works before it expires
+ * @param kind            where the photo bytes live: "database" (a table, served by the API) or "s3" (SeaweedFS or S3)
  */
 @Validated
 @ConfigurationProperties(prefix = "foundhive.storage")
@@ -30,7 +31,13 @@ public record StorageProperties(
         @NotBlank String accessKey,
         @NotBlank String secretKey,
         boolean createBucket,
-        @NotNull Duration linkLifetime) {
+        @NotNull Duration linkLifetime,
+        String kind) {
+
+    /** True when photos are kept in the database and served by the API, not by S3 storage. */
+    public boolean inDatabase() {
+        return "database".equalsIgnoreCase(kind);
+    }
 
     public String linkEndpoint() {
         return publicEndpoint == null || publicEndpoint.isBlank() ? endpoint : publicEndpoint;

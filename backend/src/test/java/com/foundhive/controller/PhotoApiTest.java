@@ -40,7 +40,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Lesson 9: photos go through the app, get cleaned, land in real S3-style storage (SeaweedFS in
  * Docker), and come back through a temporary link.
  */
-@SpringBootTest
+@SpringBootTest(properties = "foundhive.storage.kind=s3")
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 class PhotoApiTest {

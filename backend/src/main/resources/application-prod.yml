@@ -19,6 +19,8 @@ foundhive:
   storage:
     # The bucket exists already on a real server (made once, by hand or by the provider).
     create-bucket: ${STORAGE_CREATE_BUCKET:false}
+    # On a real server the photos stay in S3 storage, served from their own address (PHOTOS_DOMAIN).
+    kind: ${STORAGE_KIND:s3}
 
 server:
   # Caddy is in front of the app. It tells us the visitor's real address in X-Forwarded-For, and
