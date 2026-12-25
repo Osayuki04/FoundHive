@@ -72,6 +72,44 @@ class ItemLifecycleApiTest {
     }
 
     @Test
+    void anItemCanGoToThePoliceWhileItsWaitingButNotTwice() throws Exception {
+        String id = add("""
+                {"category": "DOCUMENT", "name": "Passport", "dateFound": "2026-12-01",
+                 "documentType": "Passport", "ownerName": "A. Person"}
+                """);
+        mvc.perform(put(items + "/" + id + "/status").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"HANDED_TO_POLICE\", \"version\": 0, \"note\": \"Ref 123\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("HANDED_TO_POLICE"));
+        mvc.perform(put(items + "/" + id + "/status").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\": \"HANDED_TO_POLICE\", \"version\": 1}"))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void whereAnItemIsKeptIsSavedAndADeskMustBeOurs() throws Exception {
+        String deskBody = mvc.perform(post(owner.base() + "/desks").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\": \"Front counter\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String desk = JsonPath.read(deskBody, "$.id");
+        String id = add("{\"category\": \"OTHER\", \"name\": \"Umbrella\", \"dateFound\": \"2026-12-01\", "
+                + "\"deskId\": \"" + desk + "\", \"storedAt\": \"Drawer 2\"}");
+        mvc.perform(get(items + "/" + id).header("Authorization", owner.bearer()))
+                .andExpect(jsonPath("$.deskId").value(desk))
+                .andExpect(jsonPath("$.storedAt").value("Drawer 2"));
+
+        Account other = new TestAccounts(mvc, emails).newOwner("other-desk");
+        mvc.perform(post(other.base() + "/items").header("Authorization", other.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\": \"OTHER\", \"name\": \"Hat\", \"dateFound\": \"2026-12-01\", "
+                                + "\"deskId\": \"" + desk + "\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void editingNeedsTheCurrentVersion() throws Exception {
         String id = add("""
                 {"category": "OTHER", "name": "Scarf", "dateFound": "2026-12-01"}

@@ -33,6 +33,8 @@ public record ItemResponse(
         String photoUrl,
         boolean photoPublic,
         boolean hidden,
+        UUID deskId,
+        String storedAt,
         long version) {
 
     /**
@@ -62,6 +64,8 @@ public record ItemResponse(
                 photoUrl,
                 item.isPhotoPublic(),
                 item.isHidden(),
+                item.getDeskId(),
+                item.getStoredAt(),
                 item.getVersion());
     }
 }

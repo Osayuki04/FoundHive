@@ -1,16 +1,16 @@
 // One item, as staff see it: the private notebook, the room, and what can happen next.
 
 import { useCallback, useState } from 'react';
-import { Alert, Switch, Text, View } from 'react-native';
+import { Alert, Linking, Switch, Text, View } from 'react-native';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
-import type { ItemStatus, StaffItem } from '@/api/types';
+import type { Desk, ItemStatus, PossibleOwner, StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
 import { HiddenSwitch } from '@/components/HiddenSwitch';
 import { Icon, type IconName } from '@/components/Icon';
 import { ItemPhoto } from '@/components/ItemCard';
-import { Button, ErrorText, FadeIn, Field, Loading, Pill, Screen } from '@/components/ui';
+import { Button, Choices, ErrorText, Eyebrow, FadeIn, Field, Loading, Pill, Screen } from '@/components/ui';
 import { formatDate, nice } from '@/lib/format';
 import { radius, space, type, useColours } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
@@ -29,15 +29,26 @@ function StaffItemDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const session = useSession();
   const base = `/api/v1/institutions/${session?.kind === 'staff' ? session.slug : ''}/items/${id}`;
+  const slug = session?.kind === 'staff' ? session.slug : '';
   const [item, setItem] = useState<StaffItem | null>(null);
   const [note, setNote] = useState('');
+  const [desks, setDesks] = useState<Desk[]>([]);
+  const [owners, setOwners] = useState<PossibleOwner[]>([]);
+  const [storedAt, setStoredAt] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
-      api<StaffItem>(base).then(setItem).catch((e: ApiError) => setError(e.message));
-    }, [base]),
+      api<StaffItem>(base)
+        .then((found) => {
+          setItem(found);
+          setStoredAt(found.storedAt ?? '');
+        })
+        .catch((e: ApiError) => setError(e.message));
+      api<Desk[]>(`/api/v1/institutions/${slug}/desks`).then(setDesks, () => setDesks([]));
+      api<PossibleOwner[]>(`${base}/possible-owners`).then(setOwners, () => setOwners([]));
+    }, [base, slug]),
   );
 
   async function change(body: object, path = '') {
@@ -46,7 +57,9 @@ function StaffItemDetail() {
     try {
       // `version` is the "are you looking at the latest copy?" check. If someone else changed the
       // item a moment ago, the server answers 409 and we show its message.
-      setItem(await api<StaffItem>(base + path, { method: path ? 'PUT' : 'PATCH', body: { version: item?.version, ...body } }));
+      const updated = await api<StaffItem>(base + path, { method: path ? 'PUT' : 'PATCH', body: { version: item?.version, ...body } });
+      setItem(updated);
+      setStoredAt(updated.storedAt ?? '');
       setNote('');
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Something went wrong.');
@@ -81,6 +94,9 @@ function StaffItemDetail() {
         open ? (
           <>
             <Button label="Given back to the owner" icon="check" busy={busy} onPress={() => confirmClose('RETURNED', 'Given back to the owner?')} />
+            {item.status !== 'CLAIMED' ? (
+              <Button label="Handed to police" icon="shield" kind="soft" busy={busy} onPress={() => confirmClose('HANDED_TO_POLICE', 'Handed to the police?')} />
+            ) : null}
             {item.status === 'OVERDUE' ? (
               <View style={s.pair}>
                 <Button label="Donated" kind="secondary" busy={busy} onPress={() => confirmClose('DONATED', 'Mark as donated?')} style={s.flex} />
@@ -105,6 +121,11 @@ function StaffItemDetail() {
         <Fact icon="calendar" label="Found" value={formatDate(item.dateFound)} />
         <Fact icon="history" label="Keep until" value={formatDate(item.dueDate)} danger={item.overdue} />
         <Fact icon="location" label="Where" value={[item.building, item.room].filter(Boolean).join(', ') || 'Not written down'} />
+        <Fact
+          icon="building"
+          label="Kept at"
+          value={[desks.find((d) => d.id === item.deskId)?.name, item.storedAt].filter(Boolean).join(', ') || 'Not written down'}
+        />
       </FadeIn>
 
       <FadeIn index={2} style={s.private}>
@@ -140,6 +161,35 @@ function StaffItemDetail() {
         </View>
       ) : null}
 
+      {open ? (
+        <View style={s.kept}>
+          <Eyebrow>Where it&apos;s kept</Eyebrow>
+          {desks.length > 0 ? (
+            <Choices options={desks.map((d) => d.id)} value={item.deskId} onChange={(deskId) => (deskId ? change({ deskId }) : undefined)} label={(deskId) => desks.find((d) => d.id === deskId)?.name ?? ''} />
+          ) : null}
+          <Field label="Spot" optional value={storedAt} onChangeText={setStoredAt} placeholder="Drawer 2" />
+          {storedAt.trim() !== (item.storedAt ?? '') ? <Button label="Save spot" kind="secondary" busy={busy} onPress={() => change({ storedAt: storedAt.trim() })} /> : null}
+        </View>
+      ) : null}
+
+      {open && owners.length > 0 ? (
+        <View style={s.kept}>
+          <Eyebrow>{owners.length === 1 ? 'Possible owner' : `${owners.length} possible owners`}</Eyebrow>
+          {owners.map((owner) => (
+            <View key={owner.id} style={s.owner}>
+              <Text style={s.ownerText}>{owner.description}</Text>
+              <Text style={s.ownerMeta}>
+                Lost {formatDate(owner.dateLost)}
+                {owner.whereLost ? ` · ${owner.whereLost}` : ''}
+              </Text>
+              {owner.email ? (
+                <Button label={owner.email} icon="mail" kind="plain" compact onPress={() => Linking.openURL(`mailto:${owner.email}?subject=${encodeURIComponent(item.name)}`)} />
+              ) : null}
+            </View>
+          ))}
+        </View>
+      ) : null}
+
       {item.statusNote ? <Text style={s.statusNote}>Note: {item.statusNote}</Text> : null}
       {open ? <Field label="Note" optional value={note} onChangeText={setNote} placeholder="Given back to its owner at the desk" /> : null}
       <ErrorText message={error} />
@@ -164,6 +214,10 @@ function Fact({ icon, label, value, danger }: { icon: IconName; label: string; v
 const useStyles = makeStyles((c) => ({
   flex: { flex: 1 },
   pair: { flexDirection: 'row', gap: space.sm },
+  kept: { gap: space.md },
+  owner: { gap: 4, padding: space.lg, borderRadius: radius.md, backgroundColor: c.card, borderWidth: 1, borderColor: c.border, alignItems: 'flex-start' },
+  ownerText: { ...type.body, color: c.text },
+  ownerMeta: { ...type.footnote, color: c.textSecondary },
   photo: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.tile },
   head: { gap: space.sm },
   title: { ...type.title1, color: c.text },

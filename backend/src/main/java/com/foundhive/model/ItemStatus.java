@@ -11,10 +11,12 @@ package com.foundhive.model;
  *    │
  *    ├──(owner walks in, staff hand it back)──▶ RETURNED
  *    │
- *    └──(nightly job, due date passed)──▶ OVERDUE ──▶ RETURNED, DISPOSED or DONATED
+ *    ├──(nightly job, due date passed)──▶ OVERDUE ──▶ RETURNED, DISPOSED or DONATED
+ *    │
+ *    └──(held or overdue)──▶ HANDED_TO_POLICE
  * </pre>
  *
- * RETURNED, DISPOSED and DONATED are the end: nothing happens to the item after that.
+ * RETURNED, DISPOSED, DONATED and HANDED_TO_POLICE are the end: nothing happens to the item after that.
  */
 public enum ItemStatus {
     /** In the box, waiting for its owner. */
@@ -28,7 +30,9 @@ public enum ItemStatus {
     /** Thrown away or destroyed (for example an expired bus pass). */
     DISPOSED,
     /** Given to charity. */
-    DONATED;
+    DONATED,
+    /** Given to the police: passports, bank cards, anything that should go to them. */
+    HANDED_TO_POLICE;
 
     /** True for the statuses where the item is still physically in the box. */
     public boolean isInTheBox() {
@@ -37,6 +41,6 @@ public enum ItemStatus {
 
     /** True for the end statuses. */
     public boolean isFinal() {
-        return this == RETURNED || this == DISPOSED || this == DONATED;
+        return this == RETURNED || this == DISPOSED || this == DONATED || this == HANDED_TO_POLICE;
     }
 }

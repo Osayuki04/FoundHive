@@ -1,7 +1,9 @@
 package com.foundhive.service;
 
 import java.time.LocalDate;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -17,6 +19,7 @@ import com.foundhive.repository.ClaimantRepository;
 import com.foundhive.repository.InstitutionRepository;
 import com.foundhive.repository.ItemRepository;
 import com.foundhive.repository.LostReportRepository;
+import com.foundhive.tenant.TenantContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -26,8 +29,10 @@ import org.springframework.transaction.annotation.Transactional;
  * Lesson 11: "does this found item look like that lost report?"
  *
  * <p>Deliberately simple: same category, found within a sensible time after it was lost, and at
- * least one shared word ("umbrella", "blue"). It will sometimes suggest the wrong item; that's fine,
- * because a person looks and a member of staff decides (lesson 12). Missing a real match would be worse.
+ * least one shared word ("umbrella", "blue"). The item's words include its colour, brand and where
+ * it was found; the report's include where they think they lost it. The more words shared, the higher
+ * it ranks. It will sometimes suggest the wrong item; that's fine, because a person looks and a member
+ * of staff decides (lesson 12). Missing a real match would be worse.
  */
 @Service
 public class MatchingService {
@@ -58,13 +63,45 @@ public class MatchingService {
 
     /** A report was just filed: which items already in the box look like it? (Current institution.) */
     public List<Item> itemsLike(LostReport report) {
-        Set<String> reportWords = Words.significant(report.getDescription());
+        Set<String> reportWords = wordsOf(report);
         return items.findByStatusInAndCategoryCodeAndDateFoundBetween(IN_THE_BOX, report.getCategory().name(),
                         report.getDateLost().minusDays(DAYS_BEFORE), report.getDateLost().plusDays(DAYS_AFTER))
                 .stream()
-                .filter(item -> Words.overlap(reportWords, Words.significant(item.getName(), item.getDescription())))
+                .filter(item -> !item.isHidden())   // the public never sees hidden items, not even as a match
+                .map(item -> Map.entry(item, Words.shared(reportWords, wordsOf(item))))
+                .filter(scored -> scored.getValue() > 0)
+                .sorted(Comparator.comparing((Map.Entry<Item, Integer> scored) -> scored.getValue()).reversed())
                 .limit(5)
+                .map(Map.Entry::getKey)
                 .toList();
+    }
+
+    /**
+     * Staff: open lost reports that look like this item, best first. "Someone reported a black
+     * umbrella on Tuesday" next to the umbrella that was just handed in. (Current institution.)
+     */
+    @Transactional(readOnly = true)
+    public List<LostReport> reportsLike(Item item) {
+        LocalDate found = item.getDateFound();
+        Set<String> itemWords = wordsOf(item);
+        return reports.findByInstitutionIdAndStatusAndCategoryAndDateLostBetween(TenantContext.get(),
+                        LostReportStatus.OPEN, ItemCategory.valueOf(item.getCategoryCode()),
+                        found.minusDays(DAYS_AFTER), found.plusDays(DAYS_BEFORE))
+                .stream()
+                .map(report -> Map.entry(report, Words.shared(itemWords, wordsOf(report))))
+                .filter(scored -> scored.getValue() > 0)
+                .sorted(Comparator.comparing((Map.Entry<LostReport, Integer> scored) -> scored.getValue()).reversed())
+                .limit(10)
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    private static Set<String> wordsOf(Item item) {
+        return Words.significant(item.matchTexts().toArray(String[]::new));
+    }
+
+    private static Set<String> wordsOf(LostReport report) {
+        return Words.significant(report.getDescription(), report.getWhereLost());
     }
 
     /**
@@ -80,13 +117,13 @@ public class MatchingService {
             return;
         }
         LocalDate found = item.getDateFound();
-        Set<String> itemWords = Words.significant(item.getName(), item.getDescription());
+        Set<String> itemWords = wordsOf(item);
         List<LostReport> candidates = reports.findByInstitutionIdAndStatusAndCategoryAndDateLostBetween(
                 institutionId, LostReportStatus.OPEN, ItemCategory.valueOf(item.getCategoryCode()),
                 found.minusDays(DAYS_AFTER), found.plusDays(DAYS_BEFORE));
         Institution institution = null;
         for (LostReport report : candidates) {
-            if (!Words.overlap(itemWords, Words.significant(report.getDescription()))) {
+            if (!Words.overlap(itemWords, wordsOf(report))) {
                 continue;
             }
             if (reports.rememberMatch(report.getId(), item.getId()) == 0) {

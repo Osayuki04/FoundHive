@@ -8,7 +8,7 @@ export const CATEGORIES: Category[] = [
   'ELECTRONICS', 'CLOTHING', 'DOCUMENT', 'BAG', 'ACCESSORY', 'JEWELLERY', 'KEYS', 'OTHER',
 ];
 
-export type ItemStatus = 'HELD' | 'OVERDUE' | 'CLAIMED' | 'RETURNED' | 'DISPOSED' | 'DONATED';
+export type ItemStatus = 'HELD' | 'OVERDUE' | 'CLAIMED' | 'RETURNED' | 'DISPOSED' | 'DONATED' | 'HANDED_TO_POLICE';
 export type ClaimStatus = 'SUBMITTED' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN' | 'COLLECTED' | 'EXPIRED';
 
 /** One page of a long list (PageResponse.java). */
@@ -98,6 +98,9 @@ export interface StaffItem {
   photoPublic: boolean;
   /** Kept off the public list. Documents always are. */
   hidden: boolean;
+  /** The desk people collect it from, and exactly where it is ("Drawer 2"). */
+  deskId: string | null;
+  storedAt: string | null;
   version: number;
 }
 
@@ -192,4 +195,16 @@ export interface FoundReport {
   /** The finder's email, so staff can get in touch. Null once they delete their account. */
   email: string | null;
   version: number;
+}
+
+/** An open lost report that looks like an item, with the person's email (StaffLostReportResponse.java). */
+export interface PossibleOwner {
+  id: string;
+  email: string | null;
+  category: Category;
+  description: string;
+  dateLost: string;
+  whereLost: string | null;
+  status: 'OPEN' | 'CLOSED';
+  createdAt: string;
 }

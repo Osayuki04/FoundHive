@@ -9,9 +9,9 @@ export function formatDate(iso: string | null | undefined): string {
   return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-/** "ELECTRONICS" becomes "Electronics". */
+/** "ELECTRONICS" becomes "Electronics", "HANDED_TO_POLICE" becomes "Handed to police". */
 export function nice(word: string): string {
-  return word.charAt(0) + word.slice(1).toLowerCase();
+  return (word.charAt(0) + word.slice(1).toLowerCase()).replace(/_/g, ' ');
 }
 
 /** Today as "2026-12-06", the format the server wants for dates. */

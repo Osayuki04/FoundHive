@@ -12,6 +12,7 @@ import com.foundhive.dto.ChangeItemStatusRequest;
 import com.foundhive.dto.CreateItemRequest;
 import com.foundhive.dto.ItemResponse;
 import com.foundhive.dto.PageResponse;
+import com.foundhive.dto.StaffLostReportResponse;
 import com.foundhive.dto.UpdateItemRequest;
 import com.foundhive.event.ItemAdded;
 import com.foundhive.event.ItemPhotoChanged;
@@ -23,6 +24,7 @@ import com.foundhive.exception.NotFoundException;
 import com.foundhive.model.Accessory;
 import com.foundhive.model.Bag;
 import com.foundhive.model.ClaimStatus;
+import com.foundhive.model.Claimant;
 import com.foundhive.model.Clothing;
 import com.foundhive.model.Document;
 import com.foundhive.model.Electronics;
@@ -32,6 +34,8 @@ import com.foundhive.model.Jewellery;
 import com.foundhive.model.Keys;
 import com.foundhive.model.Other;
 import com.foundhive.repository.ClaimRepository;
+import com.foundhive.repository.ClaimantRepository;
+import com.foundhive.repository.DeskRepository;
 import com.foundhive.repository.ItemRepository;
 import com.foundhive.security.CurrentUser;
 import com.foundhive.tenant.TenantContext;
@@ -58,15 +62,22 @@ public class ItemService {
     private final ApplicationEventPublisher events;
     private final PhotoLinks photoLinks;
     private final ClaimRepository claims;
+    private final DeskRepository desks;
+    private final MatchingService matching;
+    private final ClaimantRepository claimants;
 
     public ItemService(ItemRepository items, Clock clock, CurrentUser currentUser, ApplicationEventPublisher events,
-            PhotoLinks photoLinks, ClaimRepository claims) {
+            PhotoLinks photoLinks, ClaimRepository claims, DeskRepository desks, MatchingService matching,
+            ClaimantRepository claimants) {
         this.items = items;
         this.clock = clock;
         this.currentUser = currentUser;
         this.events = events;
         this.photoLinks = photoLinks;
         this.claims = claims;
+        this.desks = desks;
+        this.matching = matching;
+        this.claimants = claimants;
     }
 
     /**
@@ -82,6 +93,10 @@ public class ItemService {
         item.setPrivateDetails(blankToNull(request.privateDetails()));
         item.setAddedBy(currentUser.id());
         item.setHidden(item.mustBeHidden() || Boolean.TRUE.equals(request.hidden()));
+        if (request.deskId() != null) {
+            item.setDeskId(checkedDesk(request.deskId()));
+        }
+        item.setStoredAt(blankToNull(request.storedAt()));
         if (request.dueDate() != null) {
             changeDueDate(item, request.dueDate());
         }
@@ -145,6 +160,14 @@ public class ItemService {
             }
             changed.add("photo visibility");
         }
+        if (request.deskId() != null) {
+            item.setDeskId(checkedDesk(request.deskId()));
+            changed.add("desk");
+        }
+        if (request.storedAt() != null) {
+            item.setStoredAt(blankToNull(request.storedAt()));
+            changed.add("storage spot");
+        }
         if (request.hidden() != null) {
             try {
                 item.setHidden(request.hidden());
@@ -155,7 +178,7 @@ public class ItemService {
         }
         if (changed.isEmpty()) {
             throw new BadRequestException(
-                    "Nothing to change: send description, privateDetails, dueDate, photoPublic or hidden.");
+                    "Nothing to change: send description, privateDetails, dueDate, photoPublic, hidden, deskId or storedAt.");
         }
         items.flush();
         events.publishEvent(new ItemUpdated(TenantContext.get(), currentUser.id(), item.getId(), item.getName(),
@@ -171,7 +194,7 @@ public class ItemService {
     public ItemResponse changeStatus(UUID id, ChangeItemStatusRequest request) {
         Item item = findAtVersion(id, request.version());
         if (!request.status().isFinal()) {
-            throw new BadRequestException("Staff can only set RETURNED, DISPOSED or DONATED. "
+            throw new BadRequestException("Staff can only set RETURNED, DISPOSED, DONATED or HANDED_TO_POLICE. "
                     + "The app sets the other statuses by itself.");
         }
         // Lesson 12: an item someone is claiming must go through the claim (approve, then pickup).
@@ -224,6 +247,27 @@ public class ItemService {
     @Transactional(readOnly = true)
     public void checkExists(UUID id) {
         findOrThrow(id);
+    }
+
+    /**
+     * Staff: open lost reports that look like this item, best first, with each person's email so
+     * staff can get in touch.
+     */
+    @Transactional(readOnly = true)
+    public List<StaffLostReportResponse> possibleOwners(UUID id) {
+        Item item = findOrThrow(id);
+        return matching.reportsLike(item).stream()
+                .map(report -> StaffLostReportResponse.from(report,
+                        claimants.findById(report.getClaimantId()).map(Claimant::getEmail).orElse(null)))
+                .toList();
+    }
+
+    /** The desk must be one of this institution's (the repository only sees this institution's desks). */
+    private UUID checkedDesk(UUID deskId) {
+        if (!desks.existsById(deskId)) {
+            throw new BadRequestException("That desk doesn't exist here.");
+        }
+        return deskId;
     }
 
     private ItemResponse toResponse(Item item) {

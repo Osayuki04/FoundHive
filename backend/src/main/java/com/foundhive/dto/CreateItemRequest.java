@@ -1,6 +1,7 @@
 package com.foundhive.dto;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 import com.foundhive.model.ItemCategory;
 import jakarta.validation.constraints.NotBlank;
@@ -45,6 +46,10 @@ public record CreateItemRequest(
 
         // true keeps it off the public list (wallets, cards, phones). Documents are always hidden.
         Boolean hidden,
+
+        // Where it's kept: the desk people collect it from, and the exact spot.
+        UUID deskId,
+        @Size(max = 100, message = "Keep the storage spot under 100 characters") String storedAt,
 
         @Size(max = 100) String building,
         @Size(max = 100) String room,

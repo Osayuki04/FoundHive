@@ -173,4 +173,32 @@ class ClaimantApiTest {
         return mvc.perform(post("/api/v1/public/login").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"email\": \"" + email + "\", \"code\": \"" + code + "\"}"));
     }
+
+    @Test
+    void staffSeeTheReportsThatLookLikeAnItemBestFirst() throws Exception {
+        Claimant close = accounts.newClaimant();
+        Claimant vague = accounts.newClaimant();
+        mvc.perform(post(box + "/lost-reports").header("Authorization", vague.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\": \"BAG\", \"description\": \"A rucksack\", \"dateLost\": \"2026-12-01\"}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post(box + "/lost-reports").header("Authorization", close.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\": \"BAG\", \"description\": \"Navy rucksack, Eastpak\", "
+                                + "\"dateLost\": \"2026-12-01\", \"whereLost\": \"terrace\"}"))
+                .andExpect(status().isCreated());
+        String body = mvc.perform(post(owner.base() + "/items").header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"category\": \"BAG\", \"name\": \"Rucksack\", \"dateFound\": \"2026-12-02\", "
+                                + "\"colour\": \"Navy\", \"brand\": \"Eastpak\", \"building\": \"Terrace\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String id = JsonPath.read(body, "$.id");
+
+        mvc.perform(get(owner.base() + "/items/" + id + "/possible-owners").header("Authorization", owner.bearer()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].email").value(close.email()))
+                .andExpect(jsonPath("$[1].email").value(vague.email()));
+    }
 }

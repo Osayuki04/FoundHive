@@ -2,13 +2,13 @@
 // first the item, then its photo. Opened from a found report, the form starts filled in, and saving
 // marks that report as logged.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
 import { router, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
-import { CATEGORIES, type Category, type StaffItem } from '@/api/types';
+import { CATEGORIES, type Category, type Desk, type StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
 import { HiddenSwitch } from '@/components/HiddenSwitch';
@@ -43,6 +43,20 @@ function AddItem() {
   const [room, setRoom] = useState('');
   const [dateFound, setDateFound] = useState(from.date ?? today());
   const [hidden, setHidden] = useState(false);
+  const [desks, setDesks] = useState<Desk[]>([]);
+  const [deskId, setDeskId] = useState<string | null>(null);
+  const [storedAt, setStoredAt] = useState('');
+
+  // The desks, to say where it's kept. With only one desk, that's where it goes.
+  useEffect(() => {
+    api<Desk[]>(`/api/v1/institutions/${slug}/desks`).then(
+      (found) => {
+        setDesks(found);
+        if (found.length === 1) setDeskId(found[0].id);
+      },
+      () => setDesks([]),
+    );
+  }, [slug]);
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -80,6 +94,8 @@ function AddItem() {
           room: room.trim() || null,
           dateFound,
           hidden: category === 'DOCUMENT' || hidden,
+          deskId,
+          storedAt: storedAt.trim() || null,
         },
       });
       if (from.report) {
@@ -162,6 +178,14 @@ function AddItem() {
           </View>
         </View>
         <Field label="Date found" hint="Year-month-day, like 2026-12-01" value={dateFound} onChangeText={setDateFound} error={fieldErrors.dateFound} />
+      </View>
+
+      <View style={s.group}>
+        <Eyebrow>Where it&apos;s kept</Eyebrow>
+        {desks.length > 1 ? (
+          <Choices options={desks.map((d) => d.id)} value={deskId} onChange={setDeskId} label={(id) => desks.find((d) => d.id === id)?.name ?? ''} />
+        ) : null}
+        <Field label="Spot" optional value={storedAt} onChangeText={setStoredAt} placeholder="Drawer 2" error={fieldErrors.storedAt} />
       </View>
       <ErrorText message={error} />
     </Screen>

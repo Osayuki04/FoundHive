@@ -3,6 +3,8 @@ package com.foundhive.model;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -106,6 +108,13 @@ public abstract class Item {
     /** In the box, but not on the public list: the owner describes it in a lost report instead. */
     @Column(nullable = false)
     private boolean hidden;
+
+    /** The desk people collect it from, or null. */
+    private UUID deskId;
+
+    /** Exactly where it is, like "Drawer 2" or "Shelf B". Staff only. */
+    @Column(length = 100)
+    private String storedAt;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -225,6 +234,7 @@ public abstract class Item {
      * <ul>
      *   <li>RETURNED: from HELD, OVERDUE or CLAIMED (it went back to its owner)</li>
      *   <li>DISPOSED or DONATED: only from OVERDUE (we kept it as long as we promised)</li>
+     *   <li>HANDED_TO_POLICE: from HELD or OVERDUE, at any time</li>
      * </ul>
      */
     public void close(ItemStatus finalStatus, Instant now, String note) {
@@ -234,7 +244,11 @@ public abstract class Item {
         if (status.isFinal()) {
             throw new IllegalStateException("This item is already " + status.name().toLowerCase() + ".");
         }
-        if (finalStatus != ItemStatus.RETURNED && status != ItemStatus.OVERDUE) {
+        if (finalStatus == ItemStatus.HANDED_TO_POLICE) {
+            if (status != ItemStatus.HELD && status != ItemStatus.OVERDUE) {
+                throw new IllegalStateException("Only items waiting in the box can go to the police.");
+            }
+        } else if (finalStatus != ItemStatus.RETURNED && status != ItemStatus.OVERDUE) {
             throw new IllegalStateException("Only overdue items can be " + finalStatus.name().toLowerCase()
                     + ". This one is due on " + dueDate + ".");
         }
@@ -291,6 +305,41 @@ public abstract class Item {
 
     public boolean isHidden() {
         return hidden;
+    }
+
+    public UUID getDeskId() {
+        return deskId;
+    }
+
+    public void setDeskId(UUID deskId) {
+        this.deskId = deskId;
+    }
+
+    public String getStoredAt() {
+        return storedAt;
+    }
+
+    public void setStoredAt(String storedAt) {
+        this.storedAt = storedAt;
+    }
+
+    /**
+     * Words a lost report can match on: name, description, where it was found, and the extras the
+     * subclasses know about (colour, brand...). Never the private details: they're for checking claims.
+     */
+    public List<String> matchTexts() {
+        List<String> texts = new ArrayList<>(List.of(name == null ? "" : name, description == null ? "" : description));
+        if (location != null) {
+            texts.add(location.building() == null ? "" : location.building());
+            texts.add(location.room() == null ? "" : location.room());
+        }
+        texts.addAll(extraMatchTexts());
+        return texts;
+    }
+
+    /** Subclasses add their own words, like a bag's colour and brand. */
+    protected List<String> extraMatchTexts() {
+        return List.of();
     }
 
     /**

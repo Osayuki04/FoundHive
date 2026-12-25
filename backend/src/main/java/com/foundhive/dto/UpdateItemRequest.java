@@ -1,6 +1,7 @@
 package com.foundhive.dto;
 
 import java.time.LocalDate;
+import java.util.UUID;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -11,6 +12,8 @@ import jakarta.validation.constraints.Size;
  *
  * @param photoPublic lesson 9: true to let the public see the photo, false to hide it
  * @param hidden      true to take the item off the public list, false to list it again
+ * @param deskId      the desk people collect it from
+ * @param storedAt    exactly where it is, like "Drawer 2". Send "" to clear it.
  * @param version the version of the item you are looking at, so two people can't overwrite each other
  */
 public record UpdateItemRequest(
@@ -27,5 +30,10 @@ public record UpdateItemRequest(
 
         Boolean photoPublic,
 
-        Boolean hidden) {
+        Boolean hidden,
+
+        UUID deskId,
+
+        @Size(max = 100, message = "Keep the storage spot under 100 characters")
+        String storedAt) {
 }

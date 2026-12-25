@@ -28,6 +28,11 @@ final class Words {
                 .collect(Collectors.toSet());
     }
 
+    /** How many words the two sets share: more shared words, more likely the same thing. */
+    static int shared(Set<String> a, Set<String> b) {
+        return (int) a.stream().filter(b::contains).count();
+    }
+
     /** True if the two sets share at least one word. */
     static boolean overlap(Set<String> a, Set<String> b) {
         return a.stream().anyMatch(b::contains);
