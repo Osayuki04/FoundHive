@@ -19,7 +19,7 @@ import { goBack } from '@/lib/nav';
 import { brand, radius, space, type, useColours } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
 
-const STATUSES: ItemStatus[] = ['HELD', 'OVERDUE', 'CLAIMED', 'RETURNED', 'DONATED', 'DISPOSED'];
+const STATUSES: ItemStatus[] = ['HELD', 'OVERDUE', 'CLAIMED', 'RETURNED', 'DONATED', 'DISPOSED', 'HANDED_TO_POLICE'];
 
 export default function StaffHomeScreen() {
   return (

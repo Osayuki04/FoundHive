@@ -1,5 +1,6 @@
-// "This is mine". The claimant describes the item in their own words; staff compare that with the
-// private notebook before deciding. After sending, a confirmation says what happens next.
+// "This is mine". The claimant answers two questions that fit the item (lib/claimQuestions.ts) and
+// can add anything else; staff compare that with the private notebook before deciding. After
+// sending, a confirmation says what happens next.
 
 import { useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
@@ -11,6 +12,7 @@ import { NeedsSignIn } from '@/auth/Guard';
 import { Icon } from '@/components/Icon';
 import { ItemPhoto } from '@/components/ItemCard';
 import { Button, ErrorText, Eyebrow, FadeIn, Field, Screen } from '@/components/ui';
+import { CLAIM_QUESTIONS, claimDescription } from '@/lib/claimQuestions';
 import { formatDate } from '@/lib/format';
 import { brand, radius, space, type, useColours } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
@@ -30,6 +32,7 @@ function ClaimForm() {
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [description, setDescription] = useState('');
+  const [answers, setAnswers] = useState(['', '']);
   const [whereLost, setWhereLost] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,7 +55,7 @@ function ClaimForm() {
           body: {
             fullName: fullName.trim(),
             phone: phone.trim() || null,
-            description: description.trim(),
+            description: claimDescription(item?.category, answers, description),
             whereLost: whereLost.trim() || null,
           },
         }),
@@ -80,7 +83,7 @@ function ClaimForm() {
           icon="check"
           onPress={submit}
           busy={busy}
-          disabled={!fullName.trim() || !description.trim()}
+          disabled={!fullName.trim() || !claimDescription(item?.category, answers, description)}
         />
       }
     >
@@ -98,13 +101,25 @@ function ClaimForm() {
 
       <View style={s.group}>
         <Eyebrow>Prove it’s yours</Eyebrow>
+        {item
+          ? CLAIM_QUESTIONS[item.category].map((q, i) => (
+              <Field
+                key={q.ask}
+                label={q.ask}
+                value={answers[i]}
+                onChangeText={(text) => setAnswers((before) => before.map((a, j) => (j === i ? text : a)))}
+                placeholder={q.placeholder}
+              />
+            ))
+          : null}
         <Field
-          label="Describe it"
+          label={item ? 'Anything else?' : 'Describe it'}
           hint="Only the owner would know."
+          optional={Boolean(item)}
           value={description}
           onChangeText={setDescription}
           multiline
-          placeholder="Black leather, a train ticket inside, scuff on one corner…"
+          placeholder={item ? 'Anything only you would know' : 'Black leather, a train ticket inside, scuff on one corner…'}
           error={fieldErrors.description}
         />
         <Field label="Where?" optional value={whereLost} onChangeText={setWhereLost} placeholder="Second floor reading room" error={fieldErrors.whereLost} />

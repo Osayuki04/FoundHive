@@ -107,6 +107,12 @@ public class ItemController {
     /**
      * PUT .../items/{id}/status with {"status": "RETURNED", "version": 1, "note": "Owner showed ID"}
      */
+    /** GET .../items/{id}/possible-owners: open lost reports that look like this item, best first. */
+    @GetMapping("/{id}/possible-owners")
+    public java.util.List<com.foundhive.dto.StaffLostReportResponse> possibleOwners(@PathVariable UUID id) {
+        return itemService.possibleOwners(id);
+    }
+
     @PutMapping("/{id}/status")
     public ItemResponse changeStatus(@PathVariable UUID id, @Valid @RequestBody ChangeItemStatusRequest request) {
         return itemService.changeStatus(id, request);

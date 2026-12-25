@@ -50,4 +50,10 @@ public class Jewellery extends Item {
     public boolean photoCanBePublic() {
         return false;
     }
+
+    /** Matching also compares these words with lost reports. */
+    @Override
+    protected java.util.List<String> extraMatchTexts() {
+        return java.util.stream.Stream.of(material).filter(java.util.Objects::nonNull).toList();
+    }
 }

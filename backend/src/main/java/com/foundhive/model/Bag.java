@@ -47,4 +47,10 @@ public class Bag extends Item {
     public String getContentsDescription() {
         return contentsDescription;
     }
+
+    /** Matching also compares these words with lost reports. */
+    @Override
+    protected java.util.List<String> extraMatchTexts() {
+        return java.util.stream.Stream.of(colour, brand).filter(java.util.Objects::nonNull).toList();
+    }
 }

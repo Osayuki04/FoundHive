@@ -5,7 +5,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 /**
- * Lesson 8: staff close an item: RETURNED (handed back), DISPOSED or DONATED (only once overdue).
+ * Lesson 8: staff close an item: RETURNED (handed back), DISPOSED or DONATED (only once overdue),
+ * or HANDED_TO_POLICE (any time it's waiting in the box).
  *
  * @param status  the new status
  * @param version the version of the item you are looking at

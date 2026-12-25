@@ -35,4 +35,10 @@ public class Other extends Item {
     public String getKind() {
         return kind;
     }
+
+    /** Matching also compares these words with lost reports. */
+    @Override
+    protected java.util.List<String> extraMatchTexts() {
+        return java.util.stream.Stream.of(kind).filter(java.util.Objects::nonNull).toList();
+    }
 }

@@ -47,4 +47,10 @@ public class Electronics extends Item {
     public boolean photoCanBePublic() {
         return false;
     }
+
+    /** Matching also compares these words with lost reports. */
+    @Override
+    protected java.util.List<String> extraMatchTexts() {
+        return java.util.stream.Stream.of(brand).filter(java.util.Objects::nonNull).toList();
+    }
 }
