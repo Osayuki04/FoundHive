@@ -82,6 +82,7 @@ export default function Account() {
         {session?.kind === 'claimant' ? <Line icon="ticket" title="My claims" onPress={() => router.push('/me')} /> : null}
         {session?.kind === 'staff' ? <Line icon="staff" title="Staff desk" onPress={() => router.push('/staff')} /> : null}
         {!session ? <Line icon="staff" title="Staff sign in" onPress={() => router.push('/staff/sign-in')} /> : null}
+        {!session ? <Line icon="building" title="Sign up your business" onPress={() => router.push('/business/sign-up')} /> : null}
         {session?.kind === 'claimant' ? <Line icon="download" title="Download my data" onPress={downloadMyData} /> : null}
         {recent.length > 0 ? <Line icon="history" title="Clear recent places" onPress={forgetRecentBoxes} /> : null}
         <DarkMode />

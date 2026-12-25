@@ -88,6 +88,9 @@ export default function RootLayout() {
           <Stack.Screen name="staff/claims/index" options={{ title: 'Claims' }} />
           <Stack.Screen name="staff/claims/[id]" options={{ title: 'Claim' }} />
           <Stack.Screen name="staff/pickup" options={{ title: 'Hand over an item' }} />
+          <Stack.Screen name="staff/settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="staff/join" options={{ presentation: 'modal', title: '' }} />
+          <Stack.Screen name="business/sign-up" options={{ presentation: 'modal', title: '' }} />
         </Stack.Protected>
       </Stack>
     </>

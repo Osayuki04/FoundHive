@@ -80,7 +80,10 @@ function StaffHome() {
           <View style={s.header}>
             <View style={s.topRow}>
               <IconButton icon="back" label="Back" onPress={goBack} />
-              <Pill text="Staff desk" tone="brand" />
+              <View style={s.topRight}>
+                <Pill text="Staff desk" tone="brand" />
+                <IconButton icon="settings" label="Settings" onPress={() => router.push('/staff/settings')} />
+              </View>
             </View>
             <FadeIn>
               <Text style={s.title} accessibilityRole="header" numberOfLines={2}>
@@ -186,6 +189,7 @@ const useStyles = makeStyles((c) => ({
   gap: { height: space.sm },
   header: { gap: space.lg, marginBottom: space.md },
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   title: { ...type.largeTitle, color: c.text },
   add: { minHeight: 150, padding: space.xl, borderRadius: radius.tile, backgroundColor: brand.cyan, overflow: 'hidden', justifyContent: 'space-between', gap: space.lg },
   dots: { opacity: 0.35 },
