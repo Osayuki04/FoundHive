@@ -37,4 +37,4 @@ See [mobile/README.md](mobile/README.md).
 
 ## Course
 
-The lessons are in the "FoundHive course" document in Claude. Every big technical choice has a short record in the "Decisions" tab there.
+The lessons are in the "FoundHive course" document. Every big technical choice has a short record in the "Decisions" tab there.
