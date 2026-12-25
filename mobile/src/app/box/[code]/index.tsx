@@ -10,14 +10,19 @@ import { CATEGORIES, type Category, type Page, type PublicBox, type PublicItem }
 import { ItemTile } from '@/components/ItemCard';
 import { Icon } from '@/components/Icon';
 import { Button, Choices, EmptyState, ErrorText, FadeIn, PressableScale, SearchBar, SkeletonGrid } from '@/components/ui';
-import { nice } from '@/lib/format';
+import { daysBefore, nice, today } from '@/lib/format';
 import { images } from '@/lib/images';
 import { goBack } from '@/lib/nav';
 import { rememberBox } from '@/lib/store';
-import { space, type, useColours } from '@/theme';
+import { radius, space, type, useColours } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
 
 const PAGE_SIZE = 20;
+
+type When = 'today' | 'week' | 'month';
+const WHEN: When[] = ['today', 'week', 'month'];
+const WHEN_LABEL: Record<When, string> = { today: 'Today', week: 'This week', month: 'This month' };
+const fromDate = (when: When) => (when === 'today' ? today() : daysBefore(when === 'week' ? 7 : 30));
 
 export default function Box() {
   const s = useStyles();
@@ -35,6 +40,8 @@ export default function Box() {
   const [lastPage, setLastPage] = useState(true);
   const [words, setWords] = useState('');
   const [category, setCategory] = useState<Category | null>(null);
+  const [when, setWhen] = useState<When | null>(null);
+  const [place, setPlace] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const latest = useRef(0);
@@ -48,6 +55,8 @@ export default function Box() {
         const query = new URLSearchParams({ page: String(pageNumber), size: String(PAGE_SIZE) });
         if (words.trim()) query.set('q', words.trim());
         if (category) query.set('category', category);
+        if (when) query.set('from', fromDate(when));
+        if (place) query.set('place', place);
         const result = await api<Page<PublicItem>>(`${base}/items?${query}`, { auth: false });
         if (ticket !== latest.current) return;
         // Page 0 replaces the list; later pages are added to the end.
@@ -60,7 +69,7 @@ export default function Box() {
         if (ticket === latest.current) setLoading(false);
       }
     },
-    [base, words, category],
+    [base, words, category, when, place],
   );
 
   useEffect(() => {
@@ -78,8 +87,9 @@ export default function Box() {
     return () => clearTimeout(timer);
   }, [load]);
 
-  const filtered = Boolean(words.trim() || category);
+  const filtered = Boolean(words.trim() || category || when || place);
   const report = () => router.push(`/box/${code}/report`);
+  const found = () => router.push(`/box/${code}/found`);
 
   return (
     <View style={[s.screen, { paddingTop: insets.top }]}>
@@ -123,6 +133,24 @@ export default function Box() {
                 </PressableScale>
               }
             />
+            <Choices options={WHEN} value={when} onChange={setWhen} label={(w) => WHEN_LABEL[w]} allLabel="Any time" />
+            {box && box.places.length > 1 ? (
+              <Choices options={box.places} value={place} onChange={setPlace} label={(p) => p} allLabel="Anywhere" />
+            ) : null}
+            {box && box.privateItems > 0 ? (
+              <PressableScale accessibilityLabel={`${box.privateItems} private items. Describe yours to check.`} onPress={report} style={s.private}>
+                <View style={s.privateIcon}>
+                  <Icon name="lock" size={16} color={c.onPrimary} />
+                </View>
+                <View style={s.flex}>
+                  <Text style={s.privateTitle}>
+                    {box.privateItems} private {box.privateItems === 1 ? 'item' : 'items'}
+                  </Text>
+                  <Text style={s.privateBody}>Wallets, cards, IDs. Describe yours.</Text>
+                </View>
+                <Icon name="chevron" size={16} color={c.textTertiary} />
+              </PressableScale>
+            ) : null}
             <ErrorText message={error} />
             {loading && items.length === 0 ? <SkeletonGrid tiles={4} /> : null}
           </View>
@@ -139,7 +167,12 @@ export default function Box() {
                 image={images.desk}
                 title={filtered ? 'Nothing matches' : 'Empty box'}
                 message="Lost something here?"
-                action={<Button label="Report it lost" icon="bell" onPress={report} />}
+                action={
+                  <View style={s.actions}>
+                    <Button label="Report it lost" icon="bell" onPress={report} />
+                    <Button label="I found something" kind="plain" icon="handover" onPress={found} />
+                  </View>
+                }
               />
             </View>
           )
@@ -149,6 +182,7 @@ export default function Box() {
             <View style={[s.pad, s.footer]}>
               {loading ? <SkeletonGrid tiles={2} /> : null}
               <Button label="Not here? Report it lost" kind="secondary" icon="bell" onPress={report} />
+              <Button label="I found something" kind="plain" icon="handover" onPress={found} />
             </View>
           ) : undefined
         }
@@ -169,4 +203,9 @@ const useStyles = makeStyles((c) => ({
   count: { ...type.subhead, color: c.textSecondary, marginTop: 2 },
   filterButton: { width: 38, height: 38, borderRadius: 19, backgroundColor: c.field, alignItems: 'center', justifyContent: 'center' },
   footer: { marginTop: space.md },
+  actions: { gap: space.sm, alignSelf: 'stretch' },
+  private: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.md, borderRadius: radius.card, backgroundColor: c.card, borderWidth: 1, borderColor: c.border },
+  privateIcon: { width: 32, height: 32, borderRadius: 16, backgroundColor: c.primary, alignItems: 'center', justifyContent: 'center' },
+  privateTitle: { ...type.headline, color: c.text },
+  privateBody: { ...type.footnote, color: c.textSecondary },
 }));

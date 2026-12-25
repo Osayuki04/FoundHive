@@ -7,6 +7,7 @@ import { api, ApiError } from '@/api/client';
 import type { ItemStatus, StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
+import { HiddenSwitch } from '@/components/HiddenSwitch';
 import { Icon, type IconName } from '@/components/Icon';
 import { ItemPhoto } from '@/components/ItemCard';
 import { Button, ErrorText, FadeIn, Field, Loading, Pill, Screen } from '@/components/ui';
@@ -128,6 +129,14 @@ function StaffItemDetail() {
             trackColor={{ true: c.selected, false: c.border }}
             accessibilityLabel="Show the photo to the public"
           />
+        </View>
+      ) : null}
+
+      {open ? (
+        <View style={s.toggle}>
+          <View style={s.flex}>
+            <HiddenSwitch value={item.hidden} locked={item.category === 'DOCUMENT'} disabled={busy} onChange={(hidden) => change({ hidden })} />
+          </View>
         </View>
       ) : null}
 

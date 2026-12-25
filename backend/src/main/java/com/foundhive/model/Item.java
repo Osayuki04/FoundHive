@@ -103,6 +103,10 @@ public abstract class Item {
     @Column(nullable = false)
     private boolean photoPublic;
 
+    /** In the box, but not on the public list: the owner describes it in a lost report instead. */
+    @Column(nullable = false)
+    private boolean hidden;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
@@ -267,6 +271,26 @@ public abstract class Item {
      */
     public boolean photoCanBePublic() {
         return true;
+    }
+
+    /**
+     * Some things are never listed publicly at all, not even by name: a passport's name and type are
+     * personal data. Those subclasses answer true, and {@link #setHidden} won't un-hide them.
+     */
+    public boolean mustBeHidden() {
+        return false;
+    }
+
+    /** Takes the item off the public list, or puts it back. */
+    public void setHidden(boolean hidden) {
+        if (!hidden && mustBeHidden()) {
+            throw new IllegalArgumentException(getCategory() + " items are never listed publicly.");
+        }
+        this.hidden = hidden;
+    }
+
+    public boolean isHidden() {
+        return hidden;
     }
 
     /**

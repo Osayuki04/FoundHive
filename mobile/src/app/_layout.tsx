@@ -81,6 +81,7 @@ export default function RootLayout() {
           <Stack.Screen name="box/[code]/item/[id]" options={{ headerShown: false }} />
           <Stack.Screen name="box/[code]/claim/[itemId]" options={{ title: 'Claim this item' }} />
           <Stack.Screen name="box/[code]/report" options={{ headerShown: false, title: 'Report something lost' }} />
+          <Stack.Screen name="box/[code]/found" options={{ headerShown: false, title: 'Report something found' }} />
           <Stack.Screen name="staff/sign-in" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="staff/index" options={{ headerShown: false }} />
           <Stack.Screen name="staff/add-item" options={{ title: 'Add a found item' }} />
@@ -89,6 +90,7 @@ export default function RootLayout() {
           <Stack.Screen name="staff/claims/[id]" options={{ title: 'Claim' }} />
           <Stack.Screen name="staff/pickup" options={{ title: 'Hand over an item' }} />
           <Stack.Screen name="staff/settings" options={{ title: 'Settings' }} />
+          <Stack.Screen name="staff/found-reports" options={{ title: 'Found reports' }} />
           <Stack.Screen name="staff/join" options={{ presentation: 'modal', title: '' }} />
           <Stack.Screen name="business/sign-up" options={{ presentation: 'modal', title: '' }} />
         </Stack.Protected>

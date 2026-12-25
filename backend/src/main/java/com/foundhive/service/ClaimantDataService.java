@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
+import com.foundhive.dto.FoundReportResponse;
 import com.foundhive.dto.LostReportResponse;
 import com.foundhive.dto.MyDataResponse;
 import com.foundhive.exception.NotFoundException;
@@ -16,6 +17,7 @@ import com.foundhive.model.Institution;
 import com.foundhive.repository.ClaimRepository;
 import com.foundhive.repository.ClaimantRepository;
 import com.foundhive.repository.InstitutionRepository;
+import com.foundhive.repository.FoundReportRepository;
 import com.foundhive.repository.LostReportRepository;
 import com.foundhive.repository.PushTokenRepository;
 import com.foundhive.security.CurrentUser;
@@ -39,6 +41,7 @@ public class ClaimantDataService {
     private final ClaimantRepository claimants;
     private final ClaimRepository claims;
     private final LostReportRepository lostReports;
+    private final FoundReportRepository foundReports;
     private final PushTokenRepository pushTokens;
     private final InstitutionRepository institutions;
     private final ClaimantWithdrawals withdrawals;
@@ -47,12 +50,13 @@ public class ClaimantDataService {
     private final Clock clock;
 
     public ClaimantDataService(CurrentUser currentUser, ClaimantRepository claimants, ClaimRepository claims,
-            LostReportRepository lostReports, PushTokenRepository pushTokens, InstitutionRepository institutions,
+            LostReportRepository lostReports, FoundReportRepository foundReports, PushTokenRepository pushTokens, InstitutionRepository institutions,
             ClaimantWithdrawals withdrawals, JdbcTemplate jdbc, TransactionTemplate transaction, Clock clock) {
         this.currentUser = currentUser;
         this.claimants = claimants;
         this.claims = claims;
         this.lostReports = lostReports;
+        this.foundReports = foundReports;
         this.pushTokens = pushTokens;
         this.institutions = institutions;
         this.withdrawals = withdrawals;
@@ -77,7 +81,10 @@ public class ClaimantDataService {
         List<LostReportResponse> myReports = lostReports.findByClaimantIdOrderByCreatedAtDesc(me.getId()).stream()
                 .map(report -> LostReportResponse.from(report, List.of()))
                 .toList();
-        return new MyDataResponse(me.getEmail(), me.getCreatedAt(), me.getLastLoginAt(), myClaims, myReports,
+        List<FoundReportResponse> myFound = foundReports.findByClaimantIdOrderByCreatedAtDesc(me.getId()).stream()
+                .map(report -> FoundReportResponse.from(report, null))
+                .toList();
+        return new MyDataResponse(me.getEmail(), me.getCreatedAt(), me.getLastLoginAt(), myClaims, myReports, myFound,
                 pushTokens.findByClaimantId(me.getId()).size());
     }
 
@@ -128,6 +135,8 @@ public class ClaimantDataService {
                     """, at, me);
             jdbc.update("delete from report_matches where report_id in (select id from lost_reports where claimant_id = ?)", me);
             jdbc.update("delete from lost_reports where claimant_id = ?", me);
+            // A found report is about a thing, not the person: keep it for staff, forget who sent it.
+            jdbc.update("update found_reports set claimant_id = null where claimant_id = ?", me);
             jdbc.update("delete from push_tokens where claimant_id = ?", me);
             jdbc.update("delete from refresh_tokens where claimant_id = ?", me);
             jdbc.update("delete from login_codes where email = ?", email);

@@ -17,6 +17,7 @@ public record MyDataResponse(
         Instant lastLoginAt,
         List<ClaimData> claims,
         List<LostReportResponse> lostReports,
+        List<FoundReportResponse> foundReports,
         int phonesRegisteredForNotifications) {
 
     /** A claim, including the answers they gave (which the normal claim list doesn't show). */
