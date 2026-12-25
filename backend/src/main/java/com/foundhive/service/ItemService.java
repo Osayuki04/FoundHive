@@ -81,6 +81,7 @@ public class ItemService {
         // Lesson 8: private details, who added it, and an optional different due date.
         item.setPrivateDetails(blankToNull(request.privateDetails()));
         item.setAddedBy(currentUser.id());
+        item.setHidden(item.mustBeHidden() || Boolean.TRUE.equals(request.hidden()));
         if (request.dueDate() != null) {
             changeDueDate(item, request.dueDate());
         }
@@ -144,9 +145,17 @@ public class ItemService {
             }
             changed.add("photo visibility");
         }
+        if (request.hidden() != null) {
+            try {
+                item.setHidden(request.hidden());
+            } catch (IllegalArgumentException e) {
+                throw new BadRequestException(e.getMessage());
+            }
+            changed.add(request.hidden() ? "hidden from the public list" : "listed publicly");
+        }
         if (changed.isEmpty()) {
             throw new BadRequestException(
-                    "Nothing to change: send description, privateDetails, dueDate or photoPublic.");
+                    "Nothing to change: send description, privateDetails, dueDate, photoPublic or hidden.");
         }
         items.flush();
         events.publishEvent(new ItemUpdated(TenantContext.get(), currentUser.id(), item.getId(), item.getName(),

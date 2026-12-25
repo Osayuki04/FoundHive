@@ -32,6 +32,7 @@ public record ItemResponse(
         UUID addedBy,
         String photoUrl,
         boolean photoPublic,
+        boolean hidden,
         long version) {
 
     /**
@@ -60,6 +61,7 @@ public record ItemResponse(
                 item.getAddedBy(),
                 photoUrl,
                 item.isPhotoPublic(),
+                item.isHidden(),
                 item.getVersion());
     }
 }

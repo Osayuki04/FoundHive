@@ -6,7 +6,7 @@ import { FlatList, RefreshControl, Text, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { api, ApiError } from '@/api/client';
-import type { ClaimSummary, ItemStatus, Page, StaffItem } from '@/api/types';
+import type { ClaimSummary, FoundReport, ItemStatus, Page, StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
 import { Halftone } from '@/components/Halftone';
@@ -38,6 +38,7 @@ function StaffHome() {
   const [status, setStatus] = useState<ItemStatus | null>(null);
   const [items, setItems] = useState<StaffItem[] | null>(null);
   const [toReview, setToReview] = useState<number | null>(null);
+  const [foundWaiting, setFoundWaiting] = useState<number | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,6 +59,10 @@ function StaffHome() {
     api<Page<ClaimSummary>>(`/api/v1/institutions/${slug}/claims?status=SUBMITTED&size=1`).then(
       (page) => setToReview(page.totalElements),
       () => setToReview(null),
+    );
+    api<Page<FoundReport>>(`/api/v1/institutions/${slug}/found-reports?size=1`).then(
+      (page) => setFoundWaiting(page.totalElements),
+      () => setFoundWaiting(null),
     );
   }, [slug, status]);
 
@@ -115,6 +120,25 @@ function StaffHome() {
                 badge={toReview ?? 0}
               />
               <Tile icon="handover" title="Hand over" body="Check code and ID" onPress={() => router.push('/staff/pickup')} bg={brand.pink} fg={brand.onPink} />
+            </FadeIn>
+            <FadeIn index={3}>
+              <PressableScale
+                accessibilityLabel={`Found reports. ${foundWaiting ? `${foundWaiting} waiting` : 'None waiting'}`}
+                onPress={() => router.push('/staff/found-reports')}
+                style={s.foundRow}
+              >
+                <Icon name="heart" size={20} color={c.link} />
+                <View style={s.flex}>
+                  <Text style={s.foundTitle}>Found reports</Text>
+                  <Text style={s.foundBody}>{foundWaiting ? `${foundWaiting} from customers` : 'None waiting'}</Text>
+                </View>
+                {foundWaiting ? (
+                  <View style={s.badge}>
+                    <Text style={s.badgeText}>{foundWaiting}</Text>
+                  </View>
+                ) : null}
+                <Icon name="chevron" size={16} color={c.textTertiary} />
+              </PressableScale>
             </FadeIn>
 
             <Eyebrow>In the box</Eyebrow>
@@ -197,6 +221,9 @@ const useStyles = makeStyles((c) => ({
   addTitle: { ...type.title2, color: brand.onCyan },
   addBody: { ...type.subhead, color: brand.onCyan },
   tiles: { flexDirection: 'row', gap: space.md },
+  foundRow: { flexDirection: 'row', alignItems: 'center', gap: space.md, padding: space.lg, borderRadius: radius.tile, backgroundColor: c.card, borderWidth: 1, borderColor: c.border },
+  foundTitle: { ...type.headline, color: c.text },
+  foundBody: { ...type.footnote, color: c.textSecondary },
   tile: { flex: 1, minHeight: 124, padding: space.lg, borderRadius: radius.tile, justifyContent: 'space-between' },
   tileTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   badge: { minWidth: 24, height: 24, paddingHorizontal: 6, borderRadius: 12, backgroundColor: brand.pink, alignItems: 'center', justifyContent: 'center' },

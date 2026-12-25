@@ -1,15 +1,17 @@
 // Someone hands something in. Staff take a photo, say what it is, done. Two requests, like the API:
-// first the item, then its photo.
+// first the item, then its photo. Opened from a found report, the form starts filled in, and saving
+// marks that report as logged.
 
 import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import * as ImagePicker from 'expo-image-picker';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { api, ApiError } from '@/api/client';
 import { CATEGORIES, type Category, type StaffItem } from '@/api/types';
 import { NeedsStaff } from '@/auth/Guard';
 import { useSession } from '@/auth/session';
+import { HiddenSwitch } from '@/components/HiddenSwitch';
 import { Icon } from '@/components/Icon';
 import { Button, Caption, Choices, ErrorText, Eyebrow, Field, PressableScale, Screen } from '@/components/ui';
 import { nice, today } from '@/lib/format';
@@ -29,13 +31,18 @@ function AddItem() {
   const c = useColours();
   const session = useSession();
   const slug = session?.kind === 'staff' ? session.slug : '';
-  const [category, setCategory] = useState<Category | null>(null);
+  // Filled in when staff open this from a found report.
+  const from = useLocalSearchParams<{ report?: string; category?: string; description?: string; where?: string; date?: string }>();
+  const [category, setCategory] = useState<Category | null>(
+    from.category && (CATEGORIES as readonly string[]).includes(from.category) ? (from.category as Category) : null,
+  );
   const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
+  const [description, setDescription] = useState(from.description ?? '');
   const [privateDetails, setPrivateDetails] = useState('');
-  const [building, setBuilding] = useState('');
+  const [building, setBuilding] = useState(from.where ?? '');
   const [room, setRoom] = useState('');
-  const [dateFound, setDateFound] = useState(today());
+  const [dateFound, setDateFound] = useState(from.date ?? today());
+  const [hidden, setHidden] = useState(false);
   const [photo, setPhoto] = useState<ImagePicker.ImagePickerAsset | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -72,8 +79,13 @@ function AddItem() {
           building: building.trim() || null,
           room: room.trim() || null,
           dateFound,
+          hidden: category === 'DOCUMENT' || hidden,
         },
       });
+      if (from.report) {
+        // The found report is done: its thing is in the box now. If this fails the item is still saved.
+        await api(`/api/v1/institutions/${slug}/found-reports/${from.report}/close`, { method: 'POST', body: { outcome: 'LOGGED' } }).catch(() => undefined);
+      }
       if (photo) {
         // A photo travels as "multipart/form-data", like an HTML <input type="file"> form.
         const form = new FormData();
@@ -136,6 +148,7 @@ function AddItem() {
           placeholder="What’s inside, marks, serial number…"
           error={fieldErrors.privateDetails}
         />
+        <HiddenSwitch value={hidden} onChange={setHidden} locked={category === 'DOCUMENT'} />
       </View>
 
       <View style={s.group}>

@@ -43,6 +43,9 @@ public record CreateItemRequest(
         // Lesson 8: leave it out to use the category's usual holding period.
         LocalDate dueDate,
 
+        // true keeps it off the public list (wallets, cards, phones). Documents are always hidden.
+        Boolean hidden,
+
         @Size(max = 100) String building,
         @Size(max = 100) String room,
 

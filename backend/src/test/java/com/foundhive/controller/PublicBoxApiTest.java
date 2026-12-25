@@ -113,6 +113,56 @@ class PublicBoxApiTest {
     }
 
     @Test
+    void hiddenItemsAreCountedButNeverListed() throws Exception {
+        add("{\"category\": \"OTHER\", \"name\": \"Blue umbrella\", \"dateFound\": \"2026-12-01\"}");
+        String wallet = add("{\"category\": \"ACCESSORY\", \"name\": \"Brown wallet\", \"dateFound\": \"2026-12-01\", "
+                + "\"hidden\": true}");
+        String passport = add("{\"category\": \"DOCUMENT\", \"name\": \"Passport\", \"dateFound\": \"2026-12-01\", "
+                + "\"documentType\": \"Passport\", \"ownerName\": \"A. Person\"}");
+
+        mvc.perform(get(box))
+                .andExpect(jsonPath("$.itemsInTheBox").value(1))
+                .andExpect(jsonPath("$.privateItems").value(2));
+        String list = mvc.perform(get(box + "/items"))
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andReturn().getResponse().getContentAsString();
+        assertThat(list).doesNotContain("wallet", "Passport");
+        mvc.perform(get(box + "/items/" + wallet)).andExpect(status().isNotFound());
+
+        // Documents can't be listed; anything else can be listed again.
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(owner.base() + "/items/" + passport)
+                        .header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\": 0, \"hidden\": false}"))
+                .andExpect(status().isBadRequest());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch(owner.base() + "/items/" + wallet)
+                        .header("Authorization", owner.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"version\": 0, \"hidden\": false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hidden").value(false));
+        mvc.perform(get(box)).andExpect(jsonPath("$.itemsInTheBox").value(2));
+    }
+
+    @Test
+    void searchingByDateAndPlace() throws Exception {
+        add("{\"category\": \"OTHER\", \"name\": \"Umbrella\", \"dateFound\": \"2026-11-01\", \"building\": \"Terrace\"}");
+        add("{\"category\": \"OTHER\", \"name\": \"Scarf\", \"dateFound\": \"2026-12-10\", \"building\": \"Main room\", "
+                + "\"room\": \"Window seats\"}");
+        add("{\"category\": \"OTHER\", \"name\": \"Gloves\", \"dateFound\": \"2026-12-11\"}");
+
+        mvc.perform(get(box)).andExpect(jsonPath("$.places", hasSize(2)));
+        mvc.perform(get(box + "/items").param("from", "2026-12-01"))
+                .andExpect(jsonPath("$.content", hasSize(2)));
+        mvc.perform(get(box + "/items").param("place", "terrace"))
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].name").value("Umbrella"));
+        mvc.perform(get(box + "/items").param("place", "window"))
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].name").value("Scarf"));
+        mvc.perform(get(box + "/items").param("place", "terrace").param("from", "2026-12-01"))
+                .andExpect(jsonPath("$.content", hasSize(0)));
+    }
+
+    @Test
     void anUnknownCodeIs404AndThePublicCantChangeAnything() throws Exception {
         mvc.perform(get("/api/v1/public/boxes/notARealCode/items"))
                 .andExpect(status().isNotFound());
@@ -128,9 +178,12 @@ class PublicBoxApiTest {
                 .andReturn().getResponse().getContentAsByteArray();
         assertThat(readQr(png)).endsWith("/b/" + code);
 
-        mvc.perform(get("/b/" + code))
-                .andExpect(status().isFound())
-                .andExpect(header().string("Location", box + "/items"));
+        // A phone camera opens the link: a small page that opens the app at this box.
+        String linkPage = mvc.perform(get("/b/" + code))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        assertThat(linkPage).contains("foundhive://box/" + code);
+        mvc.perform(get("/b/<script>")).andExpect(status().isNotFound());
 
         byte[] poster = mvc.perform(get(owner.base() + "/poster.png").header("Authorization", owner.bearer()))
                 .andExpect(status().isOk())

@@ -41,6 +41,10 @@ export interface PublicInstitution {
 export interface PublicBox {
   institutionName: string;
   itemsInTheBox: number;
+  /** Wallets, cards, IDs and phones kept off the list: describe yours to find out. */
+  privateItems: number;
+  /** Where items were found, for the "where" filter. */
+  places: string[];
 }
 
 export interface TokenResponse {
@@ -92,6 +96,8 @@ export interface StaffItem {
   room: string | null;
   photoUrl: string | null;
   photoPublic: boolean;
+  /** Kept off the public list. Documents always are. */
+  hidden: boolean;
   version: number;
 }
 
@@ -171,4 +177,19 @@ export interface SignupResult {
 /** A plain "done" answer (MessageResponse.java). */
 export interface Message {
   message: string;
+}
+
+/** "I found something here", as staff see it (FoundReportResponse.java). */
+export interface FoundReport {
+  id: string;
+  category: Category;
+  description: string;
+  dateFound: string;
+  whereFound: string | null;
+  handedIn: boolean;
+  status: 'OPEN' | 'LOGGED' | 'DISMISSED';
+  createdAt: string;
+  /** The finder's email, so staff can get in touch. Null once they delete their account. */
+  email: string | null;
+  version: number;
 }

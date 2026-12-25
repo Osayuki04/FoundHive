@@ -1,5 +1,6 @@
 package com.foundhive.service;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -47,26 +48,30 @@ public class PublicBoxService {
     @Transactional(readOnly = true)
     public PublicBoxResponse box() {
         String name = institutions.findById(TenantContext.get()).orElseThrow().getName();
-        long count = items.countByStatus(ItemStatus.HELD) + items.countByStatus(ItemStatus.OVERDUE);
-        return new PublicBoxResponse(name, count);
+        return new PublicBoxResponse(name, items.countByStatusInAndHidden(IN_THE_BOX, false),
+                items.countByStatusInAndHidden(IN_THE_BOX, true), items.listedBuildings(IN_THE_BOX));
     }
 
     /**
      * @param words    what the person typed, like "blue umbrella" (or nothing)
      * @param category only this category (or null for all)
+     * @param from     only items found on or after this day (or null for any day)
+     * @param place    words in the building or room, like "terrace" (or nothing)
      */
     @Transactional(readOnly = true)
-    public PageResponse<PublicItemResponse> search(String words, ItemCategory category, int page, int size) {
+    public PageResponse<PublicItemResponse> search(String words, ItemCategory category, LocalDate from, String place,
+            int page, int size) {
         List<String> categories = category == null ? ALL_CATEGORIES : List.of(category.name());
         PageRequest pageable = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "dateFound", "createdAt"));
-        Page<Item> result = items.searchPublic(IN_THE_BOX, categories, likePattern(words), pageable);
+        Page<Item> result = items.searchPublic(IN_THE_BOX, categories, likePattern(words),
+                from == null ? LocalDate.of(1970, 1, 1) : from, likePattern(place), pageable);
         return PageResponse.from(result, this::toPublic);
     }
 
     @Transactional(readOnly = true)
     public PublicItemResponse get(UUID id) {
         return items.findById(id)
-                .filter(item -> IN_THE_BOX.contains(item.getStatus()))
+                .filter(item -> IN_THE_BOX.contains(item.getStatus()) && !item.isHidden())
                 .map(this::toPublic)
                 .orElseThrow(() -> new NotFoundException("Item not found"));
     }

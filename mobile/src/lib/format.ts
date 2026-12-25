@@ -21,6 +21,14 @@ export function today(): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
+/** The day n days ago, like today(): "2026-11-29". */
+export function daysBefore(n: number): string {
+  const day = new Date();
+  day.setDate(day.getDate() - n);
+  const pad = (x: number) => String(x).padStart(2, '0');
+  return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+}
+
 /** "2026-12-02" becomes "2 Dec". */
 export function shortDate(iso: string | null | undefined): string {
   if (!iso) {

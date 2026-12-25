@@ -42,6 +42,12 @@ public class Document extends Item {
         return ownerName;
     }
 
+    /** A passport or bank card isn't listed at all: its owner describes it instead. */
+    @Override
+    public boolean mustBeHidden() {
+        return true;
+    }
+
     /** Lesson 9: this photo is never shown to the public. */
     @Override
     public boolean photoCanBePublic() {

@@ -10,6 +10,7 @@ import jakarta.validation.constraints.Size;
  * {@code null}) to keep it as it is. Send {@code ""} to clear a text field.
  *
  * @param photoPublic lesson 9: true to let the public see the photo, false to hide it
+ * @param hidden      true to take the item off the public list, false to list it again
  * @param version the version of the item you are looking at, so two people can't overwrite each other
  */
 public record UpdateItemRequest(
@@ -24,5 +25,7 @@ public record UpdateItemRequest(
 
         LocalDate dueDate,
 
-        Boolean photoPublic) {
+        Boolean photoPublic,
+
+        Boolean hidden) {
 }

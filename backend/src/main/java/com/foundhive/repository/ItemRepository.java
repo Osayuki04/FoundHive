@@ -67,17 +67,38 @@ public interface ItemRepository extends JpaRepository<Item, UUID> {
      * <p>This is JPQL (Hibernate's query language, about entities), not SQL, so the {@code @TenantId}
      * filter still applies: only the current institution's items.
      *
+     * <p>Hidden items (wallets, cards, IDs) are never in it.
+     *
      * @param pattern    a LIKE pattern such as "%umbrella%", already lower case and escaped
      * @param categories which categories, like ["BAG", "OTHER"]
+     * @param from       only items found on or after this day
+     * @param place      a LIKE pattern for the building or room, or "%" for anywhere
      */
     @Query("""
             SELECT i FROM Item i
             WHERE i.status IN :statuses
+              AND i.hidden = false
               AND i.categoryCode IN :categories
+              AND i.dateFound >= :from
               AND (LOWER(i.name) LIKE :pattern ESCAPE '\\' OR LOWER(i.description) LIKE :pattern ESCAPE '\\')
+              AND (:place = '%'
+                   OR LOWER(i.location.building) LIKE :place ESCAPE '\\'
+                   OR LOWER(i.location.room) LIKE :place ESCAPE '\\')
             """)
     Page<Item> searchPublic(@Param("statuses") Collection<ItemStatus> statuses,
-            @Param("categories") Collection<String> categories, @Param("pattern") String pattern, Pageable pageable);
+            @Param("categories") Collection<String> categories, @Param("pattern") String pattern,
+            @Param("from") LocalDate from, @Param("place") String place, Pageable pageable);
+
+    /** How many items in these statuses are listed (hidden = false) or kept private (hidden = true). */
+    long countByStatusInAndHidden(Collection<ItemStatus> statuses, boolean hidden);
+
+    /** The buildings of the listed items in the box, for the "where" filter. JPQL, so per institution. */
+    @Query("""
+            SELECT DISTINCT i.location.building FROM Item i
+            WHERE i.status IN :statuses AND i.hidden = false AND i.location.building IS NOT NULL
+            ORDER BY i.location.building
+            """)
+    List<String> listedBuildings(@Param("statuses") Collection<ItemStatus> statuses);
 
     /**
      * Lesson 11: items that could be what someone lost: still in the box, same category, found in a
