@@ -133,3 +133,42 @@ export interface ClaimDetail {
   decisionReason: string | null;
   pickupBy: string | null;
 }
+
+/** Someone who works at the institution (StaffResponse.java). */
+export interface StaffMember {
+  id: string;
+  email: string;
+  displayName: string;
+  role: 'OWNER' | 'STAFF';
+  active: boolean;
+  version: number;
+}
+
+/** An invitation an owner sent (InvitationResponse.java). */
+export interface Invitation {
+  id: string;
+  email: string;
+  role: 'OWNER' | 'STAFF';
+  expiresAt: string;
+  pending: boolean;
+}
+
+/** A place where items are kept and handed back (DeskResponse.java). */
+export interface Desk {
+  id: string;
+  name: string;
+  openingHours: string | null;
+  version: number;
+}
+
+/** What POST /api/v1/signup answers (SignupResponse.java). */
+export interface SignupResult {
+  institution: { name: string; slug: string; publicCode: string; boxLink: string };
+  email: string;
+  message: string;
+}
+
+/** A plain "done" answer (MessageResponse.java). */
+export interface Message {
+  message: string;
+}

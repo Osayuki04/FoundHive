@@ -9,7 +9,7 @@ import { api, ApiError } from '@/api/client';
 import type { Me, TokenResponse } from '@/api/types';
 import { setSession } from '@/auth/session';
 import { OAuthButtons } from '@/components/OAuthButtons';
-import { Button, ErrorText, FadeIn, Field, Screen } from '@/components/ui';
+import { Button, ErrorText, FadeIn, Field, OrDivider, Screen } from '@/components/ui';
 import { images } from '@/lib/images';
 import { brand, radius, space, type } from '@/theme';
 import { makeStyles } from '@/theme/makeStyles';
@@ -93,6 +93,9 @@ export default function StaffSignIn() {
       <ErrorText message={error} />
       <Button label="Sign in" onPress={signIn} busy={busy} disabled={!email.trim() || !password} />
       <OAuthButtons as="STAFF" onSignedIn={({ tokens, name, photo }) => finish(tokens, { name, photo })} />
+      <OrDivider label="new here?" />
+      <Button label="Sign up your business" kind="soft" icon="building" onPress={() => router.replace('/business/sign-up')} />
+      <Button label="I have an invitation" kind="plain" icon="mail" onPress={() => router.replace('/staff/join')} />
     </Screen>
   );
 }
